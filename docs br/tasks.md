@@ -15,7 +15,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done.
 
 ### Day 1: Sat 5 Dec (foundation)
 - [ ] [ALL] GitHub repo, branch rules, `.env.example`, README stub, shared `lib/constants.ts` (5,000-char limit)
-- [ ] [FE] Scaffold Next.js 14 (App Router) + TypeScript + Tailwind; design tokens
+- [ ] [FE] Scaffold Next.js 16 (App Router) + TypeScript + Tailwind; design tokens
 - [ ] [FE] Split-pane layout (responsive), `InputPane` with counter, `StatusBadge`
 - [ ] [BE] `app/api/triage/route.ts` with validation, error codes, `maxDuration`
 - [ ] [BE] **Pick the current Gemini Flash model**, set `GEMINI_MODEL`, confirm a JSON-schema call works

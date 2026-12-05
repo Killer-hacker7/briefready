@@ -16,7 +16,7 @@ Living context file. Read this first at the start of every working session (huma
 
 ## Settled Decisions
 1. Single-call extraction, JSON schema mode, temperature 0.1.
-2. Stack: Next.js 14 App Router + TypeScript + Tailwind; route `/api/triage`; Vercel; Gemini (model name from `GEMINI_MODEL`).
+2. Stack: Next.js 16 App Router + TypeScript + Tailwind; route `/api/triage`; Vercel; Gemini (`GEMINI_MODEL=gemini-3.8-flash`).
 3. Input limit 5,000 characters. Client email has 3-4 questions.
 4. Three statuses: Confirmed (needs verbatim quote), Unclear, Missing (shown as TBC).
 5. Server verifies every quote as a substring; failures demoted or dropped. Numeric audit, deterministic vague-word list, deterministic pillar backstop on top of the LLM.
@@ -51,10 +51,10 @@ The form draft contains statements that must be backed by our own measurements o
 - "under 2.5 seconds" latency and "100% schema reliability" → fill from the benchmark log
 - "chaining doubled latency to 8+ seconds" → only if we actually tried a chain; otherwise say it was a design decision
 - "early user testing" → only if it happened
-- Model name `gemini-1.5-flash` → see Open Questions
+- Model name → updated to `gemini-3.8-flash` (verify form Q2/Q3 matches)
 
 ## Open Questions
-- [ ] **Gemini model:** `gemini-1.5-flash` is reported by users to return 404s; pick a current Flash-class model on Day 1 and update the form.
+- [x] **Gemini model:** Selected `gemini-3.8-flash` (`GEMINI_MODEL=gemini-3.8-flash`); update the form to match.
 - [ ] Vercel plan function time limit vs `maxDuration`.
 - [ ] Rate-limit approach (in-memory vs none for MVP).
 - [ ] PDF library for R3 (`pdfmake` vs `@react-pdf/renderer`).

@@ -25,7 +25,7 @@ Stateless app. The browser holds all user state; one route handler makes a singl
 ## 2. Tech Stack
 | Layer | Choice | Notes |
 |---|---|---|
-| Frontend | Next.js 14 (App Router), React, TypeScript, Tailwind CSS | Responsive dual-pane UI |
+| Frontend | Next.js 16 (App Router), React, TypeScript, Tailwind CSS | Responsive dual-pane UI |
 | Backend | Next.js Route Handler on Vercel | Keeps the API key off the client |
 | AI | Google Gemini via its official SDK, `temperature: 0.1`, `responseMimeType: "application/json"` + `responseSchema` | **Model name comes from `GEMINI_MODEL`.** See §10 |
 | Validation | Zod | One schema for route and client |
@@ -134,8 +134,8 @@ Verification, vague-word, pillar and formatting logic are pure functions with un
 ## 9. Error Handling
 Timeout, 429, malformed JSON, model-unavailable and empty input map to friendly banners with retry; input is preserved. Presets keep the demo path short even when typing is a hassle.
 
-## 10. Model Name Warning
-The Round 1 proposal and the form draft name `gemini-1.5-flash`. Public reports show 404 errors for that model, so it may no longer be served. On Day 1, call the Gemini models list or read the current docs, pick a currently supported Flash-class model, set `GEMINI_MODEL`, then update Q2 and Q3 on the form to say what actually runs.
+## 10. Model Name Note
+The Round 1 proposal and early form draft used an older Flash model that is no longer served. This project uses `GEMINI_MODEL=gemini-3.8-flash`. Keep Q2 and Q3 on the form updated to say `gemini-3.8-flash` (matching what actually runs).
 
 ## 11. Deployment
 GitHub → Vercel. Env vars: `GEMINI_API_KEY`, `GEMINI_MODEL`. Preview per PR; `main` is production.
