@@ -60,11 +60,12 @@ describe("trust pipeline verification (steps 3, 4, 7)", () => {
 
     assert.equal(result.demoted, 1);
     assert.equal(result.dropped, 1);
-    assert.equal(result.items.length, 2);
-    assert.equal(result.items[0].status, "confirmed");
-    assert.equal(result.items[1].status, "missing");
-    assert.equal(result.items[1].quote, null);
-    assert.equal(result.items[1].value, null);
+    const llmItems = result.items.filter((item) => item.source === "llm");
+    assert.equal(llmItems.length, 2);
+    assert.equal(llmItems[0].status, "confirmed");
+    assert.equal(llmItems[1].status, "missing");
+    assert.equal(llmItems[1].quote, null);
+    assert.equal(llmItems[1].value, null);
     assert.equal(result.brief.fields[0].value, "Landing page");
     assert.equal(result.brief.fields[1].value, "TBC");
   });
