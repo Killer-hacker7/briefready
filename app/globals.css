@@ -13,6 +13,7 @@
   --unclear-bg: #fef3c7;
   --missing: #dc2626;
   --missing-bg: #fee2e2;
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.05);
 }
 
 @theme inline {
@@ -25,4 +26,37 @@
 body {
   background: var(--bg);
   color: var(--text);
+}
+
+.card-surface {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+}
+
+@keyframes briefready-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-in-180 {
+  animation: briefready-fade-in 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
