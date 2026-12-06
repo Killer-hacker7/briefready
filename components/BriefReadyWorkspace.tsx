@@ -1,10 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import {
-  SAMPLE_CLIENT_REQUEST,
-  SAMPLE_TRIAGE_RESPONSE,
-} from "@/lib/sample-response";
+import { useRef, useState } from "react";
+import { SAMPLE_CLIENT_REQUEST } from "@/lib/sample-response";
 import {
   TriageResponseSchema,
   type Brief,
@@ -14,48 +11,114 @@ import {
 } from "@/lib/schema";
 import { BriefEditor } from "./BriefEditor";
 import { Checklist } from "./Checklist";
+import { ErrorBanner } from "./ErrorBanner";
 import { InputPane } from "./InputPane";
 import { TriagePreview } from "./TriagePreview";
 
-const validatedSample = TriageResponseSchema.parse(SAMPLE_TRIAGE_RESPONSE);
-
 type OutputTab = "brief" | "checklist";
+
+const CLIENT_TIMEOUT_MS = 55_000;
+
+function mapHttpError(status: number, serverMessage?: string): string {
+  if (status === 400) {
+    return (
+      serverMessage ||
+      "Please check your request text (it must be between 1 and 5,000 characters)."
+    );
+  }
+  if (status === 429) {
+    return "Too many requests right now. Please wait a moment and try again.";
+  }
+  if (status === 504) {
+    return "The request took too long and timed out. Please try again.";
+  }
+  if (status === 502) {
+    return (
+      serverMessage ||
+      "The AI service returned an invalid or unavailable response. Please try again."
+    );
+  }
+  return serverMessage || "Something went wrong while analysing the request.";
+}
 
 /**
  * Main interactive workspace: pairs InputPane with TriagePreview and the
- * tabbed Brief / Checklist output editors.
+ * tabbed Brief / Checklist output editors, backed by POST /api/triage.
  */
 export function BriefReadyWorkspace() {
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<TriageResponse | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
   const [checklist, setChecklist] = useState<ChecklistEntry[]>([]);
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triageHeadingRef = useRef<HTMLHeadingElement | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
 
   const handleUseSample = () => {
     setInputText(SAMPLE_CLIENT_REQUEST);
+    setErrorMessage(null);
   };
 
-  const handleAnalyse = () => {
+  const handleAnalyse = async () => {
     if (!inputText.trim() || isLoading) return;
 
     setIsLoading(true);
-    timerRef.current = setTimeout(() => {
-      setResult(validatedSample);
-      setBrief(structuredClone(validatedSample.brief));
-      setChecklist(structuredClone(validatedSample.checklist));
-      setIsLoading(false);
+    setErrorMessage(null);
+
+    try {
+      const response = await fetch("/api/triage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: inputText }),
+        signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS),
+      });
+
+      let payload: unknown = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok) {
+        const apiMessage =
+          payload &&
+          typeof payload === "object" &&
+          "error" in payload &&
+          payload.error &&
+          typeof (payload.error as { message?: unknown }).message === "string"
+            ? (payload.error as { message: string }).message
+            : undefined;
+        setErrorMessage(mapHttpError(response.status, apiMessage));
+        return;
+      }
+
+      const parsed = TriageResponseSchema.safeParse(payload);
+      if (!parsed.success) {
+        setErrorMessage(
+          "The server returned an unexpected response format. Please try again."
+        );
+        return;
+      }
+
+      setResult(parsed.data);
+      setBrief(structuredClone(parsed.data.brief));
+      setChecklist(structuredClone(parsed.data.checklist));
       requestAnimationFrame(() => triageHeadingRef.current?.focus());
-    }, 350);
+    } catch (err) {
+      if (err instanceof Error && err.name === "TimeoutError") {
+        setErrorMessage(
+          "The request took too long and timed out. Please try again."
+        );
+      } else {
+        setErrorMessage(
+          "No connection to the server. Check your internet connection and try again."
+        );
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleUpdateSummary = (projectSummary: string) => {
@@ -96,6 +159,14 @@ export function BriefReadyWorkspace() {
 
   return (
     <div className="flex flex-col gap-6">
+      {errorMessage && (
+        <ErrorBanner
+          message={errorMessage}
+          onRetry={handleAnalyse}
+          isRetrying={isLoading}
+        />
+      )}
+
       <div className="grid gap-6 md:grid-cols-2 md:items-start">
         <InputPane
           value={inputText}
