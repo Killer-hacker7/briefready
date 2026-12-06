@@ -29,9 +29,9 @@ export function QuestionsEmail({
           {sorted.map((item, index) => (
             <li
               key={`${item.itemId}-${item.priority}`}
-              className="flex items-start gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)]"
+              className="flex items-start gap-2.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-3 text-sm leading-relaxed text-[var(--text)]"
             >
-              <span className="font-mono text-xs font-semibold text-[var(--accent)] pt-0.5">
+              <span className="pt-0.5 font-mono text-xs font-semibold text-[var(--accent)]">
                 {index + 1}.
               </span>
               <span className="break-words">{item.question}</span>
@@ -52,7 +52,7 @@ export function QuestionsEmail({
           value={emailDraft}
           onChange={(e) => onUpdateEmail(e.target.value)}
           rows={9}
-          className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-base leading-relaxed text-[var(--text)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] md:text-sm"
+          className="w-full resize-y rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-3 text-base leading-relaxed text-[var(--text)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] md:text-sm"
         />
       </div>
     </div>

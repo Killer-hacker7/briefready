@@ -1,5 +1,7 @@
 "use client";
 
+import { CheckIcon } from "./Icons";
+
 interface ToastProps {
   message: string | null;
 }
@@ -12,16 +14,15 @@ export function Toast({ message }: ToastProps) {
     <div
       aria-live="polite"
       aria-atomic="true"
-      className="pointer-events-none fixed inset-x-4 bottom-36 z-50 flex justify-center sm:inset-x-auto sm:right-6 sm:justify-end md:bottom-4"
+      className="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex justify-center sm:inset-x-auto sm:right-6 sm:justify-end md:top-16 md:bottom-auto"
     >
       {message ? (
         <div
+          key={message}
           role="status"
-          className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--text)] px-4 py-2.5 text-xs font-medium text-white shadow-lg"
+          className="glass-toast toast-motion inline-flex items-center gap-2 rounded-[8px] px-4 py-2.5 text-sm font-medium text-white"
         >
-          <span aria-hidden="true" className="text-[var(--confirmed-bg)]">
-            ✓
-          </span>
+          <CheckIcon className="h-4 w-4 shrink-0 text-[var(--confirmed-bg)]" />
           <span>{message}</span>
         </div>
       ) : null}

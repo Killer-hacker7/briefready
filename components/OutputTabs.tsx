@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   formatBriefMarkdown,
   formatChecklistMarkdown,
@@ -36,7 +36,8 @@ interface OutputTabsProps {
 }
 
 /**
- * Tabbed output panel: Brief, Checklist, and Client questions, plus Markdown copy buttons.
+ * Tabbed output panel: Brief, Checklist, and Client questions, with a sliding
+ * active indicator and desktop Copy buttons.
  */
 export function OutputTabs({
   brief,
@@ -54,6 +55,24 @@ export function OutputTabs({
   onCopyFailed,
 }: OutputTabsProps) {
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 });
+  const tabRefs = useRef<Record<OutputTab, HTMLButtonElement | null>>({
+    brief: null,
+    checklist: null,
+    questions: null,
+  });
+
+  const updateIndicator = useCallback(() => {
+    const el = tabRefs.current[activeTab];
+    if (!el) return;
+    setIndicator({ left: el.offsetLeft, width: el.offsetWidth });
+  }, [activeTab]);
+
+  useEffect(() => {
+    updateIndicator();
+    window.addEventListener("resize", updateIndicator);
+    return () => window.removeEventListener("resize", updateIndicator);
+  }, [updateIndicator, checklist.length, questions.length]);
 
   const tabs: { id: OutputTab; label: string }[] = [
     { id: "brief", label: "Brief" },
@@ -64,31 +83,46 @@ export function OutputTabs({
   return (
     <section
       aria-label="Editable project outputs"
-      className={`flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 transition-opacity ${
+      className={`card-surface fade-in-180 flex flex-col gap-4 p-5 transition-opacity duration-150 ${
         isStale ? "opacity-60" : ""
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
-        <div role="tablist" aria-label="Output sections" className="flex flex-wrap items-center gap-2">
+      <div className="border-b border-[var(--border)]">
+        <div
+          role="tablist"
+          aria-label="Output sections"
+          className="relative flex items-center gap-2 overflow-x-auto"
+        >
           {tabs.map((tab) => {
             const selected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                ref={(node) => {
+                  tabRefs.current[tab.id] = node;
+                }}
                 role="tab"
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`min-h-11 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                className={`min-h-12 shrink-0 whitespace-nowrap px-3.5 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                   selected
-                    ? "bg-[var(--accent)] text-white"
-                    : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]"
+                    ? "font-semibold text-[var(--accent)]"
+                    : "font-medium text-[var(--muted)] hover:text-[var(--text)]"
                 }`}
               >
                 {tab.label}
               </button>
             );
           })}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-full bg-[var(--accent)] transition-[transform,width] duration-200 ease-out"
+            style={{
+              transform: `translateX(${indicator.left}px)`,
+              width: `${indicator.width}px`,
+            }}
+          />
         </div>
       </div>
 
@@ -113,7 +147,7 @@ export function OutputTabs({
         />
       )}
 
-      <div className="sticky bottom-0 z-30 -mx-5 -mb-5 flex flex-wrap items-center gap-2 rounded-b-xl border-t border-[var(--border)] bg-[var(--surface)]/95 px-5 py-3 backdrop-blur md:static md:mx-0 md:mb-0 md:rounded-none md:bg-transparent md:px-0 md:pt-4 md:pb-0">
+      <div className="hidden flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4 md:flex">
         <CopyButton
           label="Copy brief"
           getText={() => formatBriefMarkdown(brief)}

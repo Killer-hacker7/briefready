@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -18,13 +18,19 @@ export const metadata: Metadata = {
     "Turns vague client inquiries into an auditable project brief, deliverables checklist, and prioritised clarification questions.",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[var(--bg)] text-[var(--text)] font-sans">
+      <body className="flex min-h-full flex-col overflow-x-hidden bg-[var(--bg)] font-sans text-base text-[var(--text)] md:text-sm">
         {children}
       </body>
     </html>
