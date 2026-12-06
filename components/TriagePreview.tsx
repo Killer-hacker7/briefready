@@ -6,6 +6,7 @@ import { StatusBadge } from "./StatusBadge";
 interface TriagePreviewProps {
   result: TriageResponse | null;
   isLoading: boolean;
+  isStale?: boolean;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }
 
@@ -15,6 +16,7 @@ interface TriagePreviewProps {
 export function TriagePreview({
   result,
   isLoading,
+  isStale = false,
   headingRef,
 }: TriagePreviewProps) {
   return (
@@ -33,13 +35,21 @@ export function TriagePreview({
         </h2>
         {result && (
           <span className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-0.5 font-mono text-xs text-[var(--muted)]">
-            {result.meta.model}
+            Model: {result.meta.model}
             {result.meta.latencyMs > 0
               ? ` · ${(result.meta.latencyMs / 1000).toFixed(1)}s`
               : ""}
           </span>
         )}
       </div>
+
+      {result && isStale && !isLoading && (
+        <p className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs text-[var(--muted)]">
+          Results are for a previous message. Click{" "}
+          <strong className="text-[var(--text)]">Analyse request</strong> to
+          update.
+        </p>
+      )}
 
       {isLoading ? (
         <div aria-busy="true" className="flex flex-col gap-3">
@@ -74,7 +84,11 @@ export function TriagePreview({
           </ul>
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul
+          className={`flex flex-col gap-2 transition-opacity ${
+            isStale ? "opacity-60" : ""
+          }`}
+        >
           {result.items.map((item) => (
             <li
               key={item.id}
