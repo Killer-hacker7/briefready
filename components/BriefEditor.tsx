@@ -45,7 +45,7 @@ export function BriefEditor({
           value={brief.projectSummary}
           onChange={(e) => onUpdateSummary(e.target.value)}
           rows={2}
-          className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 text-sm leading-relaxed text-[var(--text)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)]"
+          className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5 text-base leading-relaxed text-[var(--text)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] md:text-sm"
         />
       </div>
 
@@ -72,7 +72,7 @@ export function BriefEditor({
                   <button
                     type="button"
                     onClick={() => startEditingTbc(field.key)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--missing-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--missing)] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--missing-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--missing)] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                     title="Click to replace TBC with confirmed details"
                   >
                     <span aria-hidden="true">×</span>
@@ -88,7 +88,7 @@ export function BriefEditor({
                     onChange={(e) => onUpdateField(field.key, e.target.value)}
                     onBlur={(e) => handleFieldBlur(field.key, e.target.value)}
                     placeholder="Enter confirmed detail or leave blank for TBC"
-                    className="w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)]"
+                    className="min-h-11 w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-base text-[var(--text)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] md:text-sm"
                   />
                 )}
               </dd>

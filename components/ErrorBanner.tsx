@@ -19,7 +19,7 @@ export function ErrorBanner({
       role="alert"
       className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--missing)]/30 bg-[var(--missing-bg)] px-4 py-3 text-sm text-[var(--missing)]"
     >
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 break-words">
         <span aria-hidden="true" className="font-bold leading-none">
           ×
         </span>
@@ -29,7 +29,7 @@ export function ErrorBanner({
         type="button"
         onClick={onRetry}
         disabled={isRetrying}
-        className="rounded-lg border border-[var(--missing)]/40 bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--missing)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+        className="min-h-11 rounded-lg border border-[var(--missing)]/40 bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--missing)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
       >
         Retry
       </button>

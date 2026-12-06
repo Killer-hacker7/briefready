@@ -34,7 +34,7 @@ export function QuestionsEmail({
               <span className="font-mono text-xs font-semibold text-[var(--accent)] pt-0.5">
                 {index + 1}.
               </span>
-              <span>{item.question}</span>
+              <span className="break-words">{item.question}</span>
             </li>
           ))}
         </ol>
@@ -52,7 +52,7 @@ export function QuestionsEmail({
           value={emailDraft}
           onChange={(e) => onUpdateEmail(e.target.value)}
           rows={9}
-          className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-sm leading-relaxed text-[var(--text)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)]"
+          className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-base leading-relaxed text-[var(--text)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] md:text-sm"
         />
       </div>
     </div>
