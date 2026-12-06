@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { formatEmailDraftForDisplay } from "@/lib/format";
 import { SAMPLE_CLIENT_REQUEST } from "@/lib/sample-response";
 import {
   TriageResponseSchema,
@@ -9,22 +10,17 @@ import {
   type ChecklistOwner,
   type TriageResponse,
 } from "@/lib/schema";
-import { BriefEditor } from "./BriefEditor";
-import { Checklist } from "./Checklist";
 import { ErrorBanner } from "./ErrorBanner";
 import { InputPane } from "./InputPane";
+import { OutputTabs } from "./OutputTabs";
+import { Toast } from "./Toast";
 import { TriagePreview } from "./TriagePreview";
-
-type OutputTab = "brief" | "checklist";
 
 const CLIENT_TIMEOUT_MS = 55_000;
 
 function mapHttpError(status: number, serverMessage?: string): string {
   if (status === 400) {
-    return (
-      serverMessage ||
-      "Please check your request text (it must be between 1 and 5,000 characters)."
-    );
+    return serverMessage || "Please check your request text (1–5,000 characters).";
   }
   if (status === 429) {
     return "Too many requests right now. Please wait a moment and try again.";
@@ -42,8 +38,8 @@ function mapHttpError(status: number, serverMessage?: string): string {
 }
 
 /**
- * Main interactive workspace: pairs InputPane with TriagePreview and the
- * tabbed Brief / Checklist output editors, backed by POST /api/triage.
+ * Main interactive workspace: pairs InputPane with TriagePreview and OutputTabs,
+ * backed by POST /api/triage.
  */
 export function BriefReadyWorkspace() {
   const [inputText, setInputText] = useState("");
@@ -53,8 +49,24 @@ export function BriefReadyWorkspace() {
   const [analysedText, setAnalysedText] = useState<string | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
   const [checklist, setChecklist] = useState<ChecklistEntry[]>([]);
-  const [activeTab, setActiveTab] = useState<OutputTab>("brief");
+  const [emailDraft, setEmailDraft] = useState("");
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triageHeadingRef = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+    }, 2500);
+  };
 
   const handleUseSample = () => {
     setInputText(SAMPLE_CLIENT_REQUEST);
@@ -71,6 +83,7 @@ export function BriefReadyWorkspace() {
     setAnalysedText(null);
     setBrief(null);
     setChecklist([]);
+    setEmailDraft("");
 
     try {
       const response = await fetch("/api/triage", {
@@ -80,13 +93,7 @@ export function BriefReadyWorkspace() {
         signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS),
       });
 
-      let payload: unknown = null;
-      try {
-        payload = await response.json();
-      } catch {
-        payload = null;
-      }
-
+      const payload: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         const apiMessage =
           payload &&
@@ -112,17 +119,14 @@ export function BriefReadyWorkspace() {
       setAnalysedText(requestText);
       setBrief(structuredClone(parsed.data.brief));
       setChecklist(structuredClone(parsed.data.checklist));
+      setEmailDraft(formatEmailDraftForDisplay(parsed.data.emailDraft));
       requestAnimationFrame(() => triageHeadingRef.current?.focus());
     } catch (err) {
-      if (err instanceof Error && err.name === "TimeoutError") {
-        setErrorMessage(
-          "The request took too long and timed out. Please try again."
-        );
-      } else {
-        setErrorMessage(
-          "No connection to the server. Check your internet connection and try again."
-        );
-      }
+      setErrorMessage(
+        err instanceof Error && err.name === "TimeoutError"
+          ? "The request took too long and timed out. Please try again."
+          : "No connection to the server. Check your internet connection and try again."
+      );
     } finally {
       setIsLoading(false);
     }
@@ -150,14 +154,10 @@ export function BriefReadyWorkspace() {
   };
 
   const handleAddChecklist = (owner: ChecklistOwner, text: string) => {
-    const newItem: ChecklistEntry = {
-      id: `c-${Date.now()}`,
-      text,
-      owner,
-      done: false,
-      itemIds: [],
-    };
-    setChecklist((prev) => [...prev, newItem]);
+    setChecklist((prev) => [
+      ...prev,
+      { id: `c-${Date.now()}`, text, owner, done: false, itemIds: [] },
+    ]);
   };
 
   const handleRemoveChecklist = (id: string) => {
@@ -195,59 +195,24 @@ export function BriefReadyWorkspace() {
       </div>
 
       {result && brief && (
-        <section
-          aria-label="Editable project outputs"
-          className={`flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 transition-opacity ${
-            isStale ? "opacity-60" : ""
-          }`}
-        >
-          <div
-            role="tablist"
-            aria-label="Output sections"
-            className="flex items-center gap-2 border-b border-[var(--border)] pb-3"
-          >
-            {(
-              [
-                { id: "brief", label: "Brief" },
-                { id: "checklist", label: `Checklist (${checklist.length})` },
-              ] as const
-            ).map((tab) => {
-              const selected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={selected}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-                    selected
-                      ? "bg-[var(--accent)] text-white"
-                      : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {activeTab === "brief" ? (
-            <BriefEditor
-              brief={brief}
-              onUpdateSummary={handleUpdateSummary}
-              onUpdateField={handleUpdateField}
-            />
-          ) : (
-            <Checklist
-              entries={checklist}
-              onToggle={handleToggleChecklist}
-              onAdd={handleAddChecklist}
-              onRemove={handleRemoveChecklist}
-            />
-          )}
-        </section>
+        <OutputTabs
+          brief={brief}
+          checklist={checklist}
+          questions={result.clientQuestions}
+          emailDraft={emailDraft}
+          isStale={isStale}
+          onUpdateSummary={handleUpdateSummary}
+          onUpdateField={handleUpdateField}
+          onToggleChecklist={handleToggleChecklist}
+          onAddChecklist={handleAddChecklist}
+          onRemoveChecklist={handleRemoveChecklist}
+          onUpdateEmail={setEmailDraft}
+          onCopied={(label) => showToast(`${label} copied to clipboard`)}
+          onCopyFailed={() => showToast("Could not copy to clipboard")}
+        />
       )}
+
+      <Toast message={toastMessage} />
     </div>
   );
 }
