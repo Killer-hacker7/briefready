@@ -1,4 +1,6 @@
+import { applyPillarBackstop } from "./pillars";
 import type { Brief, Item } from "./schema";
+import { applyVagueWordGuard } from "./vague";
 
 const MONTH_OR_DAY_TOKEN_RE =
   /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/gi;
@@ -144,7 +146,8 @@ export function applyTbcDefaulting(brief: Brief, items: Item[]): Brief {
 }
 
 /**
- * Runs trust pipeline steps 3 (quote check), 4 (numeric/date audit), and 7 (TBC defaulting).
+ * Runs trust pipeline steps 3 (quote check), 4 (numeric/date audit),
+ * 5 (vague-word guard), 6 (pillar backstop), and 7 (TBC defaulting).
  */
 export function verifyTriageOutput(
   rawText: string,
@@ -153,10 +156,12 @@ export function verifyTriageOutput(
 ): { items: Item[]; brief: Brief; demoted: number; dropped: number } {
   const quoteChecked = verifyQuotes(items, rawText);
   const numberChecked = auditNumbersAndDates(quoteChecked.items, rawText);
-  const verifiedBrief = applyTbcDefaulting(brief, numberChecked.items);
+  const vagueGuarded = applyVagueWordGuard(numberChecked.items, rawText);
+  const pillarChecked = applyPillarBackstop(vagueGuarded);
+  const verifiedBrief = applyTbcDefaulting(brief, pillarChecked);
 
   return {
-    items: numberChecked.items,
+    items: pillarChecked,
     brief: verifiedBrief,
     demoted: quoteChecked.demoted + numberChecked.demoted,
     dropped: quoteChecked.dropped,
