@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { MIN_INPUT_CHARS } from "@/lib/constants";
 import { formatEmailDraftForDisplay } from "@/lib/format";
 import type { SamplePreset } from "@/lib/presets";
 import { SAMPLE_CLIENT_REQUEST } from "@/lib/sample-response";
@@ -13,6 +14,7 @@ import {
 } from "@/lib/schema";
 import { ErrorBanner } from "./ErrorBanner";
 import { InputPane } from "./InputPane";
+import { MobileActionBar } from "./MobileActionBar";
 import { OutputTabs } from "./OutputTabs";
 import { PresetButtons } from "./PresetButtons";
 import { Toast } from "./Toast";
@@ -40,8 +42,8 @@ function mapHttpError(status: number, serverMessage?: string): string {
 }
 
 /**
- * Main interactive workspace: pairs InputPane with TriagePreview and OutputTabs,
- * backed by POST /api/triage.
+ * Main interactive workspace: pairs InputPane on the left with TriagePreview
+ * and OutputTabs on the right, backed by POST /api/triage.
  */
 export function BriefReadyWorkspace() {
   const [inputText, setInputText] = useState("");
@@ -181,6 +183,7 @@ export function BriefReadyWorkspace() {
     setChecklist((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const isEmpty = inputText.trim().length < MIN_INPUT_CHARS;
   const isStale = Boolean(
     result && analysedText !== null && inputText !== analysedText
   );
@@ -202,39 +205,57 @@ export function BriefReadyWorkspace() {
       )}
 
       <div className="grid gap-6 md:grid-cols-2 md:items-start">
-        <InputPane
-          value={inputText}
-          onChange={setInputText}
-          onAnalyse={handleAnalyse}
-          onUseSample={handleUseSample}
-          isLoading={isLoading}
-        />
-        <TriagePreview
-          result={result}
-          isLoading={isLoading}
-          loadingLabel={loadingPresetLabel}
-          isStale={isStale}
-          headingRef={triageHeadingRef}
-        />
+        <div className="md:sticky md:top-6">
+          <InputPane
+            value={inputText}
+            onChange={setInputText}
+            onAnalyse={handleAnalyse}
+            onUseSample={handleUseSample}
+            isLoading={isLoading}
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-6">
+          <TriagePreview
+            result={result}
+            isLoading={isLoading}
+            loadingLabel={loadingPresetLabel}
+            isStale={isStale}
+            headingRef={triageHeadingRef}
+          />
+
+          {result && brief && (
+            <OutputTabs
+              brief={brief}
+              checklist={checklist}
+              questions={result.clientQuestions}
+              emailDraft={emailDraft}
+              isStale={isStale}
+              onUpdateSummary={handleUpdateSummary}
+              onUpdateField={handleUpdateField}
+              onToggleChecklist={handleToggleChecklist}
+              onAddChecklist={handleAddChecklist}
+              onRemoveChecklist={handleRemoveChecklist}
+              onUpdateEmail={setEmailDraft}
+              onCopied={(label) => showToast(`${label} copied to clipboard`)}
+              onCopyFailed={() => showToast("Could not copy to clipboard")}
+            />
+          )}
+        </div>
       </div>
 
-      {result && brief && (
-        <OutputTabs
-          brief={brief}
-          checklist={checklist}
-          questions={result.clientQuestions}
-          emailDraft={emailDraft}
-          isStale={isStale}
-          onUpdateSummary={handleUpdateSummary}
-          onUpdateField={handleUpdateField}
-          onToggleChecklist={handleToggleChecklist}
-          onAddChecklist={handleAddChecklist}
-          onRemoveChecklist={handleRemoveChecklist}
-          onUpdateEmail={setEmailDraft}
-          onCopied={(label) => showToast(`${label} copied to clipboard`)}
-          onCopyFailed={() => showToast("Could not copy to clipboard")}
-        />
-      )}
+      <MobileActionBar
+        hasResult={Boolean(result && brief)}
+        isEmpty={isEmpty}
+        isLoading={isLoading}
+        onAnalyse={handleAnalyse}
+        brief={brief}
+        checklist={checklist}
+        questions={result?.clientQuestions ?? []}
+        emailDraft={emailDraft}
+        onCopied={(label) => showToast(`${label} copied to clipboard`)}
+        onCopyFailed={() => showToast("Could not copy to clipboard")}
+      />
 
       <Toast message={toastMessage} />
     </div>
