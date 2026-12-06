@@ -9,16 +9,16 @@ export default function Home() {
         className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       >
         <div
-          className="absolute -top-32 left-[-8%] h-[420px] w-[420px] rounded-full blur-3xl"
-          style={{ background: "rgba(79, 70, 229, 0.08)" }}
+          className="absolute -top-28 left-[-6%] h-[440px] w-[440px] rounded-full blur-3xl"
+          style={{ background: "rgba(79, 70, 229, 0.16)" }}
         />
         <div
-          className="absolute top-[28%] right-[-10%] h-[380px] w-[380px] rounded-full blur-3xl"
-          style={{ background: "rgba(100, 116, 139, 0.09)" }}
+          className="absolute top-[24%] right-[-8%] h-[420px] w-[420px] rounded-full blur-3xl"
+          style={{ background: "rgba(79, 70, 229, 0.12)" }}
         />
         <div
-          className="absolute bottom-[-12%] left-[25%] h-[360px] w-[360px] rounded-full blur-3xl"
-          style={{ background: "rgba(79, 70, 229, 0.05)" }}
+          className="absolute bottom-[-10%] left-[22%] h-[380px] w-[380px] rounded-full blur-3xl"
+          style={{ background: "rgba(100, 116, 139, 0.14)" }}
         />
       </div>
 
