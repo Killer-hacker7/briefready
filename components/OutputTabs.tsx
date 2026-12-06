@@ -79,7 +79,7 @@ export function OutputTabs({
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                className={`min-h-11 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                   selected
                     ? "bg-[var(--accent)] text-white"
                     : "text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]"
@@ -89,27 +89,6 @@ export function OutputTabs({
               </button>
             );
           })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <CopyButton
-            label="Copy brief"
-            getText={() => formatBriefMarkdown(brief)}
-            onCopied={onCopied}
-            onFailed={onCopyFailed}
-          />
-          <CopyButton
-            label="Copy checklist"
-            getText={() => formatChecklistMarkdown(checklist)}
-            onCopied={onCopied}
-            onFailed={onCopyFailed}
-          />
-          <CopyButton
-            label="Copy questions"
-            getText={() => formatQuestionsMarkdown(questions, emailDraft)}
-            onCopied={onCopied}
-            onFailed={onCopyFailed}
-          />
         </div>
       </div>
 
@@ -133,6 +112,27 @@ export function OutputTabs({
           onUpdateEmail={onUpdateEmail}
         />
       )}
+
+      <div className="sticky bottom-0 z-30 -mx-5 -mb-5 flex flex-wrap items-center gap-2 rounded-b-xl border-t border-[var(--border)] bg-[var(--surface)]/95 px-5 py-3 backdrop-blur md:static md:mx-0 md:mb-0 md:rounded-none md:bg-transparent md:px-0 md:pt-4 md:pb-0">
+        <CopyButton
+          label="Copy brief"
+          getText={() => formatBriefMarkdown(brief)}
+          onCopied={onCopied}
+          onFailed={onCopyFailed}
+        />
+        <CopyButton
+          label="Copy checklist"
+          getText={() => formatChecklistMarkdown(checklist)}
+          onCopied={onCopied}
+          onFailed={onCopyFailed}
+        />
+        <CopyButton
+          label="Copy questions"
+          getText={() => formatQuestionsMarkdown(questions, emailDraft)}
+          onCopied={onCopied}
+          onFailed={onCopyFailed}
+        />
+      </div>
     </section>
   );
 }

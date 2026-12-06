@@ -40,7 +40,7 @@ function ChecklistGroup({
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4">
+    <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
           {title}
@@ -59,19 +59,19 @@ function ChecklistGroup({
               key={entry.id}
               className="flex items-start justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
             >
-              <label className="flex flex-1 cursor-pointer items-start gap-2.5 text-sm">
+              <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2.5 text-sm">
                 <input
                   type="checkbox"
                   checked={entry.done}
                   onChange={() => onToggle(entry.id)}
-                  className="mt-1 h-4 w-4 rounded border-[var(--border)] accent-[var(--accent)]"
+                  className="h-4 w-4 shrink-0 rounded border-[var(--border)] accent-[var(--accent)]"
                 />
                 <span
-                  className={
+                  className={`break-words ${
                     entry.done
                       ? "text-[var(--muted)] line-through"
                       : "text-[var(--text)]"
-                  }
+                  }`}
                 >
                   {entry.text}
                 </span>
@@ -80,7 +80,7 @@ function ChecklistGroup({
                 type="button"
                 onClick={() => onRemove(entry.id)}
                 aria-label={`Remove "${entry.text}"`}
-                className="rounded px-1.5 py-0.5 text-xs text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--missing)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                className="min-h-11 shrink-0 rounded px-2.5 py-1.5 text-xs text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--missing)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
               >
                 Remove
               </button>
@@ -89,19 +89,19 @@ function ChecklistGroup({
         </ul>
       )}
 
-      <form onSubmit={handleSubmit} className="flex gap-2 pt-1">
+      <form onSubmit={handleSubmit} className="flex w-full min-w-0 gap-2 pt-1">
         <input
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={`Add to ${title.toLowerCase()}...`}
           aria-label={`Add item to ${title}`}
-          className="flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)]"
+          className="min-h-11 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-base text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] md:text-sm"
         />
         <button
           type="submit"
           disabled={!draft.trim()}
-          className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-h-11 shrink-0 rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-medium text-white hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           Add
         </button>

@@ -52,7 +52,7 @@ export function InputPane({
             type="button"
             onClick={onUseSample}
             disabled={isLoading}
-            className="text-xs font-medium text-[var(--accent)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50"
+            className="inline-flex min-h-11 items-center px-2 text-xs font-medium text-[var(--accent)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50"
           >
             Load sample
           </button>
@@ -76,7 +76,7 @@ export function InputPane({
         disabled={isLoading}
         placeholder="Paste a client email, WhatsApp message, Slack thread, or marketplace DM..."
         aria-describedby="input-limit-hint"
-        className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-sm leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-base leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 md:text-sm"
       />
 
       <div id="input-limit-hint" className="min-h-5 text-xs">
@@ -102,7 +102,7 @@ export function InputPane({
           type="button"
           onClick={onAnalyse}
           disabled={isEmpty || isLoading}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           {isLoading ? (
             <>

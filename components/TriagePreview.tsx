@@ -68,7 +68,7 @@ export function TriagePreview({
       ) : !result ? (
         <div className="flex flex-col gap-3 rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--muted)]">
           <p>
-            Paste a client inquiry on the left (or click{" "}
+            Paste a client inquiry (or click{" "}
             <strong className="text-[var(--text)]">Load sample</strong>) and
             press <strong className="text-[var(--text)]">Analyse request</strong>.
           </p>
@@ -105,12 +105,12 @@ export function TriagePreview({
                 <StatusBadge status={item.status} />
               </div>
               {item.quote ? (
-                <blockquote className="border-l-2 border-[var(--border)] pl-2.5 font-mono text-xs text-[var(--muted)]">
+                <blockquote className="break-words border-l-2 border-[var(--border)] pl-2.5 font-mono text-xs text-[var(--muted)]">
                   &ldquo;{item.quote}&rdquo;
                 </blockquote>
               ) : null}
               {item.reason ? (
-                <p className="text-xs text-[var(--muted)]">
+                <p className="break-words text-xs text-[var(--muted)]">
                   {item.status === "missing" ? `TBC — ${item.reason}` : item.reason}
                 </p>
               ) : null}
