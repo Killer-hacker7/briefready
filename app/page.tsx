@@ -3,7 +3,25 @@ import { BriefReadyLogo } from "@/components/Icons";
 
 export default function Home() {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="relative flex min-h-screen flex-col">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      >
+        <div
+          className="absolute -top-32 left-[-8%] h-[420px] w-[420px] rounded-full blur-3xl"
+          style={{ background: "rgba(79, 70, 229, 0.08)" }}
+        />
+        <div
+          className="absolute top-[28%] right-[-10%] h-[380px] w-[380px] rounded-full blur-3xl"
+          style={{ background: "rgba(100, 116, 139, 0.09)" }}
+        />
+        <div
+          className="absolute bottom-[-12%] left-[25%] h-[360px] w-[360px] rounded-full blur-3xl"
+          style={{ background: "rgba(79, 70, 229, 0.05)" }}
+        />
+      </div>
+
       <header className="border-b border-[var(--border)] bg-[var(--surface)]">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center px-4 md:px-8">
           <div className="flex items-center gap-2.5">
