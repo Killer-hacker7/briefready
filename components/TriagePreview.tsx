@@ -33,7 +33,10 @@ export function TriagePreview({
         </h2>
         {result && (
           <span className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-2.5 py-0.5 font-mono text-xs text-[var(--muted)]">
-            Sample response
+            {result.meta.model}
+            {result.meta.latencyMs > 0
+              ? ` · ${(result.meta.latencyMs / 1000).toFixed(1)}s`
+              : ""}
           </span>
         )}
       </div>
