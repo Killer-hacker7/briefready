@@ -1,0 +1,275 @@
+import { GEMINI_TEMPERATURE } from "./constants";
+import {
+  buildTriageUserPrompt,
+  GEMINI_TRIAGE_RESPONSE_SCHEMA,
+  TRIAGE_SYSTEM_PROMPT,
+} from "./prompt";
+
+export const DEFAULT_FALLBACK_GEMINI_MODEL = "gemini-3.1-flash-lite";
+export const UPSTREAM_RETRY_DELAYS_MS = [1000, 3000] as const;
+export const TOTAL_TRIAGE_BUDGET_MS = 55_000;
+export const PER_ATTEMPT_TIMEOUT_MS = 45_000;
+export const BUSY_ERROR_MESSAGE = "The AI service is busy, please try again.";
+
+export type GeminiErrorCode = "RATE_LIMITED" | "MODEL_ERROR" | "TIMEOUT";
+
+export class GeminiUpstreamError extends Error {
+  readonly status: number;
+  readonly code: GeminiErrorCode;
+
+  constructor(status: number, code: GeminiErrorCode, message: string) {
+    super(message);
+    this.name = "GeminiUpstreamError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface CallGeminiOptions {
+  text: string;
+  model: string;
+  fallbackModel?: string;
+  apiKey: string;
+  retryNudge: boolean;
+  totalBudgetMs?: number;
+  perAttemptTimeoutMs?: number;
+  retryDelaysMs?: readonly number[];
+  fetchFn?: typeof fetch;
+  sleepFn?: (ms: number) => Promise<void>;
+  nowFn?: () => number;
+}
+
+export interface CallGeminiResult {
+  rawOutput: unknown;
+  model: string;
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTimeoutError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return (
+    err.name === "TimeoutError" ||
+    err.name === "AbortError" ||
+    err.message.toLowerCase().includes("timed out")
+  );
+}
+
+function extractCandidateText(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const candidates = (payload as { candidates?: unknown[] }).candidates;
+  if (!Array.isArray(candidates) || candidates.length === 0) return null;
+  const content = (candidates[0] as { content?: { parts?: unknown[] } }).content;
+  const parts = content?.parts;
+  if (!Array.isArray(parts) || parts.length === 0) return null;
+  const text = (parts[0] as { text?: unknown }).text;
+  return typeof text === "string" ? text : null;
+}
+
+class RetryableUpstreamError extends Error {
+  readonly status: number;
+  readonly code: GeminiErrorCode;
+
+  constructor(status: number, code: GeminiErrorCode, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function attemptSingleModelCall(params: {
+  text: string;
+  model: string;
+  apiKey: string;
+  retryNudge: boolean;
+  timeoutMs: number;
+  fetchFn: typeof fetch;
+}): Promise<unknown> {
+  const { text, model, apiKey, retryNudge, timeoutMs, fetchFn } = params;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  let res: Response;
+  try {
+    res = await fetchFn(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: TRIAGE_SYSTEM_PROMPT }],
+        },
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: buildTriageUserPrompt(text, retryNudge) }],
+          },
+        ],
+        generationConfig: {
+          temperature: GEMINI_TEMPERATURE,
+          maxOutputTokens: 2048,
+          thinkingConfig: {
+            thinkingLevel: "LOW",
+          },
+          responseMimeType: "application/json",
+          responseSchema: GEMINI_TRIAGE_RESPONSE_SCHEMA,
+        },
+      }),
+    });
+  } catch (err) {
+    if (isTimeoutError(err)) {
+      throw new GeminiUpstreamError(
+        504,
+        "TIMEOUT",
+        "The AI service took too long to respond. Please try again."
+      );
+    }
+    throw new RetryableUpstreamError(502, "MODEL_ERROR", BUSY_ERROR_MESSAGE);
+  }
+
+  if (res.status === 429) {
+    throw new RetryableUpstreamError(429, "RATE_LIMITED", BUSY_ERROR_MESSAGE);
+  }
+
+  if (res.status === 503) {
+    throw new RetryableUpstreamError(502, "MODEL_ERROR", BUSY_ERROR_MESSAGE);
+  }
+
+  if (res.status === 408 || res.status === 504) {
+    throw new GeminiUpstreamError(
+      504,
+      "TIMEOUT",
+      "The AI service timed out. Please try again."
+    );
+  }
+
+  if (!res.ok) {
+    throw new GeminiUpstreamError(
+      502,
+      "MODEL_ERROR",
+      `AI service returned an error (status ${res.status}).`
+    );
+  }
+
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    throw new GeminiUpstreamError(
+      502,
+      "MODEL_ERROR",
+      "Received an unreadable response from the AI service."
+    );
+  }
+
+  const rawText = extractCandidateText(data);
+  if (!rawText) {
+    throw new GeminiUpstreamError(
+      502,
+      "MODEL_ERROR",
+      "The AI service returned an empty response."
+    );
+  }
+
+  const cleaned = rawText.replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
+  return JSON.parse(cleaned);
+}
+
+/**
+ * Calls Gemini with up to 2 retries (1s, 3s) for transient 503, 429, and network errors
+ * within the total time budget, then tries `fallbackModel` if the primary model still fails.
+ */
+export async function callGeminiWithRetryAndFallback(
+  options: CallGeminiOptions
+): Promise<CallGeminiResult> {
+  const {
+    text,
+    model,
+    fallbackModel,
+    apiKey,
+    retryNudge,
+    totalBudgetMs = TOTAL_TRIAGE_BUDGET_MS,
+    perAttemptTimeoutMs = PER_ATTEMPT_TIMEOUT_MS,
+    retryDelaysMs = UPSTREAM_RETRY_DELAYS_MS,
+    fetchFn = fetch,
+    sleepFn = defaultSleep,
+    nowFn = Date.now,
+  } = options;
+
+  const deadline = nowFn() + totalBudgetMs;
+  let lastTransientError: RetryableUpstreamError | null = null;
+
+  for (let retryIndex = 0; retryIndex <= retryDelaysMs.length; retryIndex++) {
+    const remaining = deadline - nowFn();
+    if (remaining <= 0) {
+      throw new GeminiUpstreamError(
+        504,
+        "TIMEOUT",
+        "The AI service took too long to respond. Please try again."
+      );
+    }
+
+    try {
+      const rawOutput = await attemptSingleModelCall({
+        text,
+        model,
+        apiKey,
+        retryNudge,
+        timeoutMs: Math.min(perAttemptTimeoutMs, remaining),
+        fetchFn,
+      });
+      return { rawOutput, model };
+    } catch (err) {
+      if (!(err instanceof RetryableUpstreamError)) {
+        throw err;
+      }
+      lastTransientError = err;
+
+      if (retryIndex < retryDelaysMs.length) {
+        const delayMs = retryDelaysMs[retryIndex];
+        const remainingAfterAttempt = deadline - nowFn();
+        if (remainingAfterAttempt <= delayMs) {
+          break;
+        }
+        await sleepFn(delayMs);
+      }
+    }
+  }
+
+  const trimmedFallback = fallbackModel?.trim();
+  if (trimmedFallback && trimmedFallback !== model) {
+    const remaining = deadline - nowFn();
+    if (remaining > 500) {
+      try {
+        const rawOutput = await attemptSingleModelCall({
+          text,
+          model: trimmedFallback,
+          apiKey,
+          retryNudge,
+          timeoutMs: Math.min(perAttemptTimeoutMs, remaining),
+          fetchFn,
+        });
+        return { rawOutput, model: trimmedFallback };
+      } catch (err) {
+        if (err instanceof RetryableUpstreamError) {
+          lastTransientError = err;
+        } else {
+          throw err;
+        }
+      }
+    }
+  }
+
+  if (lastTransientError) {
+    throw new GeminiUpstreamError(
+      lastTransientError.status,
+      lastTransientError.code,
+      BUSY_ERROR_MESSAGE
+    );
+  }
+
+  throw new GeminiUpstreamError(502, "MODEL_ERROR", BUSY_ERROR_MESSAGE);
+}
