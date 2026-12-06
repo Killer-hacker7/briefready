@@ -1,5 +1,5 @@
 import { BriefReadyWorkspace } from "@/components/BriefReadyWorkspace";
-import { DEFAULT_GEMINI_MODEL, MAX_INPUT_CHARS } from "@/lib/constants";
+import { MAX_INPUT_CHARS } from "@/lib/constants";
 
 export default function Home() {
   return (
@@ -7,9 +7,6 @@ export default function Home() {
       <header className="flex flex-col gap-2 border-b border-[var(--border)] pb-6">
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-2xl font-semibold tracking-tight">BriefReady</h1>
-          <span className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 font-mono text-xs text-[var(--muted)]">
-            {DEFAULT_GEMINI_MODEL}
-          </span>
         </div>
         <p className="max-w-2xl text-sm text-[var(--muted)]">
           Paste-to-brief triage supports up to{" "}

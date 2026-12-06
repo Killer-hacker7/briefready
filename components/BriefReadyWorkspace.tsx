@@ -50,6 +50,7 @@ export function BriefReadyWorkspace() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<TriageResponse | null>(null);
+  const [analysedText, setAnalysedText] = useState<string | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
   const [checklist, setChecklist] = useState<ChecklistEntry[]>([]);
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
@@ -63,14 +64,19 @@ export function BriefReadyWorkspace() {
   const handleAnalyse = async () => {
     if (!inputText.trim() || isLoading) return;
 
+    const requestText = inputText;
     setIsLoading(true);
     setErrorMessage(null);
+    setResult(null);
+    setAnalysedText(null);
+    setBrief(null);
+    setChecklist([]);
 
     try {
       const response = await fetch("/api/triage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: inputText }),
+        body: JSON.stringify({ text: requestText }),
         signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS),
       });
 
@@ -103,6 +109,7 @@ export function BriefReadyWorkspace() {
       }
 
       setResult(parsed.data);
+      setAnalysedText(requestText);
       setBrief(structuredClone(parsed.data.brief));
       setChecklist(structuredClone(parsed.data.checklist));
       requestAnimationFrame(() => triageHeadingRef.current?.focus());
@@ -157,6 +164,10 @@ export function BriefReadyWorkspace() {
     setChecklist((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const isStale = Boolean(
+    result && analysedText !== null && inputText !== analysedText
+  );
+
   return (
     <div className="flex flex-col gap-6">
       {errorMessage && (
@@ -178,6 +189,7 @@ export function BriefReadyWorkspace() {
         <TriagePreview
           result={result}
           isLoading={isLoading}
+          isStale={isStale}
           headingRef={triageHeadingRef}
         />
       </div>
@@ -185,7 +197,9 @@ export function BriefReadyWorkspace() {
       {result && brief && (
         <section
           aria-label="Editable project outputs"
-          className="flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5"
+          className={`flex flex-col gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 transition-opacity ${
+            isStale ? "opacity-60" : ""
+          }`}
         >
           <div
             role="tablist"
