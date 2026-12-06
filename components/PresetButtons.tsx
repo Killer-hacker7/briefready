@@ -46,10 +46,10 @@ export function PresetButtons({
               type="button"
               onClick={() => onSelectPreset(preset)}
               disabled={isLoading}
-              className={`flex min-h-12 flex-col items-start justify-start gap-1.5 rounded-[12px] border p-4 text-left shadow-[var(--shadow-card)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 ${
+              className={`glass-surface flex min-h-12 flex-col items-start justify-start gap-1.5 rounded-[12px] p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 ${
                 isCurrentLoading
-                  ? "border-[var(--accent)] bg-[var(--accent)]/5"
-                  : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+                  ? "!border-[var(--accent)] ring-1 ring-[var(--accent)]/20"
+                  : "hover:!border-[var(--accent)]"
               }`}
             >
               <span className="text-sm font-semibold text-[var(--text)]">

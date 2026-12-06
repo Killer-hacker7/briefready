@@ -35,7 +35,7 @@ export function MobileActionBar({
 }: MobileActionBarProps) {
   return (
     <div
-      className="fixed inset-x-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 px-4 pt-3 backdrop-blur md:hidden"
+      className="glass-surface fixed inset-x-0 z-40 border-x-0 border-b-0 px-4 pt-3 md:hidden"
       style={{
         bottom: "env(keyboard-inset-height, 0px)",
         paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))",

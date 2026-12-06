@@ -22,7 +22,7 @@ export default function Home() {
         />
       </div>
 
-      <header className="border-b border-[var(--border)] bg-[var(--surface)]">
+      <header className="glass-surface sticky top-0 z-30 border-x-0 border-t-0">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center px-4 md:px-8">
           <div className="flex items-center gap-2.5">
             <BriefReadyLogo className="h-7 w-7 shrink-0" />

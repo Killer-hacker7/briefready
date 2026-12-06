@@ -125,7 +125,7 @@ export function TriagePreview({
           {counts && (
             <div
               aria-label="Triage status summary"
-              className="flex flex-wrap items-center gap-2"
+              className="glass-surface flex flex-wrap items-center gap-2 rounded-[12px] p-2.5"
             >
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--confirmed-bg)] px-3 py-1 text-xs font-semibold text-[var(--confirmed)]">
                 <ConfirmedIcon className="h-3.5 w-3.5 shrink-0" />

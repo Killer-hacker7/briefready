@@ -19,7 +19,7 @@ export function Toast({ message }: ToastProps) {
       {message ? (
         <div
           role="status"
-          className="fade-in-180 inline-flex items-center gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--text)] px-4 py-2.5 text-sm font-medium text-white shadow-sm"
+          className="glass-toast fade-in-180 inline-flex items-center gap-2 rounded-[8px] px-4 py-2.5 text-sm font-medium text-white"
         >
           <CheckIcon className="h-4 w-4 shrink-0 text-[var(--confirmed-bg)]" />
           <span>{message}</span>

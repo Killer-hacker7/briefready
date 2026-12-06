@@ -37,7 +37,7 @@ export function InputPane({
   return (
     <section
       aria-labelledby="client-request-heading"
-      className="card-surface flex flex-col gap-3 p-5"
+      className="glass-surface flex flex-col gap-3 rounded-[12px] p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <label
@@ -78,7 +78,7 @@ export function InputPane({
         disabled={isLoading}
         placeholder="Paste a client email, WhatsApp message, Slack thread, or marketplace DM..."
         aria-describedby="input-limit-hint"
-        className="w-full resize-y rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-3 text-base leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 md:text-sm"
+        className="w-full resize-y rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-3 text-base leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 md:text-sm"
       />
 
       <div id="input-limit-hint" className="min-h-5 text-sm">
