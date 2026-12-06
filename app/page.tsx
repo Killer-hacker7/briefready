@@ -22,7 +22,7 @@ export default function Home() {
         />
       </div>
 
-      <header className="glass-surface sticky top-0 z-30 border-x-0 border-t-0">
+      <header className="glass-surface rise-enter sticky top-0 z-30 border-x-0 border-t-0">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center px-4 md:px-8">
           <div className="flex items-center gap-2.5">
             <BriefReadyLogo className="h-7 w-7 shrink-0" />
@@ -34,7 +34,11 @@ export default function Home() {
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 pb-28 md:px-8 md:py-10 md:pb-12">
-        <section aria-labelledby="hero-heading" className="flex flex-col gap-2">
+        <section
+          aria-labelledby="hero-heading"
+          className="rise-enter flex flex-col gap-2"
+          style={{ animationDelay: "60ms" }}
+        >
           <h1
             id="hero-heading"
             className="text-[28px] font-semibold leading-tight tracking-tight text-[var(--text)]"
@@ -47,7 +51,9 @@ export default function Home() {
           </p>
         </section>
 
-        <BriefReadyWorkspace />
+        <div className="rise-enter" style={{ animationDelay: "120ms" }}>
+          <BriefReadyWorkspace />
+        </div>
       </main>
 
       <footer className="border-t border-[var(--border)] bg-[var(--surface)] py-5 pb-24 md:pb-5">

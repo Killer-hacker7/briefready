@@ -58,10 +58,12 @@ export function InputPane({
           </button>
           <span
             aria-live="polite"
-            className={`font-mono text-xs ${
+            className={`font-mono text-xs transition-colors duration-200 ${
               isAtLimit
                 ? "font-semibold text-[var(--missing)]"
-                : "text-[var(--muted)]"
+                : charCount >= MAX_INPUT_CHARS * 0.9
+                  ? "font-medium text-[var(--unclear)]"
+                  : "text-[var(--muted)]"
             }`}
           >
             {charCount}/{MAX_INPUT_CHARS}
@@ -106,7 +108,7 @@ export function InputPane({
           type="button"
           onClick={onAnalyse}
           disabled={isEmpty || isLoading}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:bg-[var(--border)] disabled:text-[var(--muted)]"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-[transform,opacity,background-color] duration-150 hover:opacity-95 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:bg-[var(--border)] disabled:text-[var(--muted)] disabled:active:scale-100"
         >
           {isLoading ? (
             <>

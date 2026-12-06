@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   formatBriefMarkdown,
   formatChecklistMarkdown,
@@ -36,7 +36,8 @@ interface OutputTabsProps {
 }
 
 /**
- * Tabbed output panel: Brief, Checklist, and Client questions, plus desktop Copy buttons.
+ * Tabbed output panel: Brief, Checklist, and Client questions, with a sliding
+ * active indicator and desktop Copy buttons.
  */
 export function OutputTabs({
   brief,
@@ -54,6 +55,24 @@ export function OutputTabs({
   onCopyFailed,
 }: OutputTabsProps) {
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 });
+  const tabRefs = useRef<Record<OutputTab, HTMLButtonElement | null>>({
+    brief: null,
+    checklist: null,
+    questions: null,
+  });
+
+  const updateIndicator = useCallback(() => {
+    const el = tabRefs.current[activeTab];
+    if (!el) return;
+    setIndicator({ left: el.offsetLeft, width: el.offsetWidth });
+  }, [activeTab]);
+
+  useEffect(() => {
+    updateIndicator();
+    window.addEventListener("resize", updateIndicator);
+    return () => window.removeEventListener("resize", updateIndicator);
+  }, [updateIndicator, checklist.length, questions.length]);
 
   const tabs: { id: OutputTab; label: string }[] = [
     { id: "brief", label: "Brief" },
@@ -72,27 +91,38 @@ export function OutputTabs({
         <div
           role="tablist"
           aria-label="Output sections"
-          className="flex items-center gap-2 overflow-x-auto"
+          className="relative flex items-center gap-2 overflow-x-auto"
         >
           {tabs.map((tab) => {
             const selected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                ref={(node) => {
+                  tabRefs.current[tab.id] = node;
+                }}
                 role="tab"
                 type="button"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`min-h-12 shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                className={`min-h-12 shrink-0 whitespace-nowrap px-3.5 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                   selected
-                    ? "border-[var(--accent)] font-semibold text-[var(--accent)]"
-                    : "border-transparent font-medium text-[var(--muted)] hover:text-[var(--text)]"
+                    ? "font-semibold text-[var(--accent)]"
+                    : "font-medium text-[var(--muted)] hover:text-[var(--text)]"
                 }`}
               >
                 {tab.label}
               </button>
             );
           })}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-full bg-[var(--accent)] transition-[transform,width] duration-200 ease-out"
+            style={{
+              transform: `translateX(${indicator.left}px)`,
+              width: `${indicator.width}px`,
+            }}
+          />
         </div>
       </div>
 

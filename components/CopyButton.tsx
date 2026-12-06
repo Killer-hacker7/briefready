@@ -56,7 +56,7 @@ export function CopyButton({
       }`}
     >
       {copied ? (
-        <CheckIcon className="h-4 w-4 shrink-0 text-[var(--confirmed)]" />
+        <CheckIcon className="check-pop h-4 w-4 shrink-0 text-[var(--confirmed)]" />
       ) : (
         <CopyIcon className="h-4 w-4 shrink-0" />
       )}

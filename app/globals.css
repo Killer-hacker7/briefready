@@ -94,8 +94,92 @@ body {
   }
 }
 
+@keyframes briefready-rise-8 {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes briefready-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes briefready-check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes briefready-toast-life {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  10% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  86% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 .fade-in-180 {
   animation: briefready-fade-in 180ms ease-out both;
+}
+
+.rise-enter {
+  animation: briefready-rise-8 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.triage-card-enter {
+  animation: briefready-fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.check-pop {
+  animation: briefready-check-pop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toast-motion {
+  animation: briefready-toast-life 2500ms ease both;
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.7) 50%,
+    transparent 100%
+  );
+  animation: briefready-shimmer 1.3s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -106,5 +190,10 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .skeleton-shimmer::after {
+    animation: none !important;
+    display: none;
   }
 }

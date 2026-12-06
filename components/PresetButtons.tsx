@@ -46,7 +46,7 @@ export function PresetButtons({
               type="button"
               onClick={() => onSelectPreset(preset)}
               disabled={isLoading}
-              className={`glass-surface flex min-h-12 flex-col items-start justify-start gap-1.5 rounded-[12px] p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 ${
+              className={`glass-surface flex min-h-12 flex-col items-start justify-start gap-1.5 rounded-[12px] p-4 text-left transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 ${
                 isCurrentLoading
                   ? "!border-[var(--accent)] ring-1 ring-[var(--accent)]/20"
                   : "hover:!border-[var(--accent)]"

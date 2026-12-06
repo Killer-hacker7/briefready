@@ -89,7 +89,7 @@ export function TriagePreview({
           {[1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="h-20 animate-pulse rounded-[12px] border border-[var(--border)] bg-[var(--bg)]"
+              className="skeleton-shimmer h-20 rounded-[12px] border border-[var(--border)] bg-[var(--bg)]"
             />
           ))}
         </div>
@@ -146,10 +146,11 @@ export function TriagePreview({
           )}
 
           <ul className="flex flex-col gap-3">
-            {result.items.map((item) => (
+            {result.items.map((item, index) => (
               <li
                 key={item.id}
-                className="flex flex-col gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4"
+                style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
+                className="triage-card-enter flex flex-col gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-semibold text-[var(--text)]">
