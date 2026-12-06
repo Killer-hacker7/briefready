@@ -4,8 +4,10 @@ import {
   callGeminiWithRetryAndFallback,
   DEFAULT_FALLBACK_GEMINI_MODEL,
   GeminiUpstreamError,
+  TOTAL_TRIAGE_BUDGET_MS,
   type GeminiErrorCode,
 } from "@/lib/gemini";
+import { buildQuestionsAndEmail } from "@/lib/questions";
 import { TriageRequestSchema, TriageResponseSchema } from "@/lib/schema";
 import { verifyTriageOutput } from "@/lib/verify";
 
@@ -46,8 +48,18 @@ export async function POST(req: Request) {
     process.env.GEMINI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_GEMINI_MODEL;
   const { text } = parsedRequest.data;
   const startedAt = Date.now();
+  const deadline = startedAt + TOTAL_TRIAGE_BUDGET_MS;
 
   for (let attempt = 0; attempt < 2; attempt++) {
+    const remainingBudgetMs = deadline - Date.now();
+    if (remainingBudgetMs <= 0) {
+      return errorResponse(
+        504,
+        "TIMEOUT",
+        "The AI service took too long to respond. Please try again."
+      );
+    }
+
     const retryNudge = attempt === 1;
     try {
       const { rawOutput, model: usedModel } = await callGeminiWithRetryAndFallback({
@@ -56,6 +68,7 @@ export async function POST(req: Request) {
         fallbackModel,
         apiKey,
         retryNudge,
+        totalBudgetMs: remainingBudgetMs,
       });
 
       const candidate = {
@@ -75,11 +88,18 @@ export async function POST(req: Request) {
           validated.data.items,
           validated.data.brief
         );
+        const { clientQuestions, emailDraft } = buildQuestionsAndEmail(
+          verified.items,
+          verified.brief
+        );
+
         return NextResponse.json(
           {
             ...validated.data,
             items: verified.items,
             brief: verified.brief,
+            clientQuestions,
+            emailDraft,
             meta: {
               ...validated.data.meta,
               demoted: verified.demoted,

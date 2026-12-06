@@ -223,4 +223,35 @@ describe("callGeminiWithRetryAndFallback", () => {
 
     assert.equal(calls, 1);
   });
+
+  it("throws 504 TIMEOUT immediately when remaining totalBudgetMs is already exhausted", async () => {
+    let calls = 0;
+    const fakeFetch: typeof fetch = async () => {
+      calls++;
+      return okGeminiResponse({ ok: true });
+    };
+
+    await assert.rejects(
+      () =>
+        callGeminiWithRetryAndFallback({
+          text: "Need a website",
+          model: "gemini-3.8-flash",
+          fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
+          apiKey: "test-key-not-real",
+          retryNudge: true,
+          totalBudgetMs: 0,
+          fetchFn: fakeFetch,
+          sleepFn: async () => {},
+          nowFn: () => 1_000_000,
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof GeminiUpstreamError);
+        assert.equal(err.status, 504);
+        assert.equal(err.code, "TIMEOUT");
+        return true;
+      }
+    );
+
+    assert.equal(calls, 0);
+  });
 });
