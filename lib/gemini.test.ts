@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  BUSY_ERROR_MESSAGE,
+  callGeminiWithRetryAndFallback,
+  DEFAULT_FALLBACK_GEMINI_MODEL,
+  GeminiUpstreamError,
+} from "./gemini";
+
+function okGeminiResponse(payload: unknown): Response {
+  return new Response(
+    JSON.stringify({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }],
+    }),
+    { status: 200, headers: { "Content-Type": "application/json" } }
+  );
+}
+
+function statusResponse(status: number): Response {
+  return new Response(JSON.stringify({ error: { message: "upstream error" } }), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("callGeminiWithRetryAndFallback", () => {
+  it("retries simulated 503 up to 2 times with ~1s and ~3s delays and succeeds", async () => {
+    const calledUrls: string[] = [];
+    const sleepCalls: number[] = [];
+    let attempt = 0;
+
+    const fakeFetch: typeof fetch = async (input) => {
+      calledUrls.push(String(input));
+      attempt++;
+      if (attempt <= 2) {
+        return statusResponse(503);
+      }
+      return okGeminiResponse({ ok: true });
+    };
+
+    const result = await callGeminiWithRetryAndFallback({
+      text: "Need a website",
+      model: "gemini-3.8-flash",
+      fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
+      apiKey: "test-key-not-real",
+      retryNudge: false,
+      fetchFn: fakeFetch,
+      sleepFn: async (ms) => {
+        sleepCalls.push(ms);
+      },
+      nowFn: () => 1_000_000,
+    });
+
+    assert.equal(result.model, "gemini-3.8-flash");
+    assert.deepEqual(result.rawOutput, { ok: true });
+    assert.equal(calledUrls.length, 3);
+    assert.deepEqual(sleepCalls, [1000, 3000]);
+  });
+
+  it("falls back to gemini-3.1-flash-lite if primary model keeps returning 503", async () => {
+    const calledModels: string[] = [];
+    const sleepCalls: number[] = [];
+
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      const match = url.match(/\/models\/([^:]+):generateContent/);
+      const model = match ? decodeURIComponent(match[1]) : "unknown";
+      calledModels.push(model);
+
+      if (model === "gemini-3.8-flash") {
+        return statusResponse(503);
+      }
+      return okGeminiResponse({ fallback: true });
+    };
+
+    const result = await callGeminiWithRetryAndFallback({
+      text: "Need a website",
+      model: "gemini-3.8-flash",
+      fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
+      apiKey: "test-key-not-real",
+      retryNudge: false,
+      fetchFn: fakeFetch,
+      sleepFn: async (ms) => {
+        sleepCalls.push(ms);
+      },
+      nowFn: () => 1_000_000,
+    });
+
+    assert.equal(result.model, "gemini-3.1-flash-lite");
+    assert.deepEqual(result.rawOutput, { fallback: true });
+    assert.deepEqual(calledModels, [
+      "gemini-3.8-flash",
+      "gemini-3.8-flash",
+      "gemini-3.8-flash",
+      "gemini-3.1-flash-lite",
+    ]);
+    assert.deepEqual(sleepCalls, [1000, 3000]);
+  });
+
+  it("returns friendly busy message when both primary and fallback return 503", async () => {
+    const fakeFetch: typeof fetch = async () => statusResponse(503);
+
+    await assert.rejects(
+      () =>
+        callGeminiWithRetryAndFallback({
+          text: "Need a website",
+          model: "gemini-3.8-flash",
+          fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
+          apiKey: "test-key-not-real",
+          retryNudge: false,
+          fetchFn: fakeFetch,
+          sleepFn: async () => {},
+          nowFn: () => 1_000_000,
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof GeminiUpstreamError);
+        assert.equal(err.status, 502);
+        assert.equal(err.code, "MODEL_ERROR");
+        assert.equal(err.message, BUSY_ERROR_MESSAGE);
+        return true;
+      }
+    );
+  });
+
+  it("retries 429 and network errors and surfaces friendly busy message on exhaustion", async () => {
+    const sleepCalls: number[] = [];
+    let calls = 0;
+
+    const fakeFetch: typeof fetch = async () => {
+      calls++;
+      if (calls === 1) {
+        return statusResponse(429);
+      }
+      throw new TypeError("fetch failed");
+    };
+
+    await assert.rejects(
+      () =>
+        callGeminiWithRetryAndFallback({
+          text: "Need a website",
+          model: "gemini-3.8-flash",
+          fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
+          apiKey: "test-key-not-real",
+          retryNudge: false,
+          fetchFn: fakeFetch,
+          sleepFn: async (ms) => {
+            sleepCalls.push(ms);
+          },
+          nowFn: () => 1_000_000,
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof GeminiUpstreamError);
+        assert.equal(err.message, BUSY_ERROR_MESSAGE);
+        return true;
+      }
+    );
+
+    assert.equal(calls, 4);
+    assert.deepEqual(sleepCalls, [1000, 3000]);
+  });
+
+  it("stops retrying when remaining time budget is smaller than retry delay", async () => {
+    let clock = 0;
+    let calls = 0;
+
+    const fakeFetch: typeof fetch = async () => {
+      calls++;
+      clock += 1_500;
+      return statusResponse(503);
+    };
+
+    await assert.rejects(
+      () =>
+        callGeminiWithRetryAndFallback({
+          text: "Need a website",
+          model: "gemini-3.8-flash",
+          fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
+          apiKey: "test-key-not-real",
+          retryNudge: false,
+          totalBudgetMs: 2_000,
+          fetchFn: fakeFetch,
+          sleepFn: async (ms) => {
+            clock += ms;
+          },
+          nowFn: () => clock,
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof GeminiUpstreamError);
+        assert.equal(err.message, BUSY_ERROR_MESSAGE);
+        return true;
+      }
+    );
+
+    assert.equal(calls, 1);
+  });
+
+  it("does not retry non-transient 400 errors", async () => {
+    let calls = 0;
+    const fakeFetch: typeof fetch = async () => {
+      calls++;
+      return statusResponse(400);
+    };
+
+    await assert.rejects(
+      () =>
+        callGeminiWithRetryAndFallback({
+          text: "Need a website",
+          model: "gemini-3.8-flash",
+          fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
+          apiKey: "test-key-not-real",
+          retryNudge: false,
+          fetchFn: fakeFetch,
+          sleepFn: async () => {},
+          nowFn: () => 1_000_000,
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof GeminiUpstreamError);
+        assert.equal(err.status, 502);
+        assert.equal(err.code, "MODEL_ERROR");
+        return true;
+      }
+    );
+
+    assert.equal(calls, 1);
+  });
+});
