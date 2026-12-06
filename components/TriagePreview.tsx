@@ -1,6 +1,7 @@
 "use client";
 
 import type { TriageResponse } from "@/lib/schema";
+import { ConfirmedIcon, MissingIcon, UnclearIcon } from "./Icons";
 import { StatusBadge } from "./StatusBadge";
 
 interface TriagePreviewProps {
@@ -11,8 +12,24 @@ interface TriagePreviewProps {
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }
 
+const EMPTY_DEFINITIONS = [
+  {
+    status: "confirmed" as const,
+    definition: "Explicitly stated by the client; carries an exact quote.",
+  },
+  {
+    status: "unclear" as const,
+    definition: "Subjective or open-ended wording flagged with a reason.",
+  },
+  {
+    status: "missing" as const,
+    definition: "Essential decision not mentioned at all; labelled TBC.",
+  },
+];
+
 /**
- * Right-pane triage display: empty state, loading skeleton, or verified items.
+ * Right-pane triage display: empty definition cards, loading skeleton,
+ * or verified triage items with status summary counts.
  */
 export function TriagePreview({
   result,
@@ -21,12 +38,21 @@ export function TriagePreview({
   isStale = false,
   headingRef,
 }: TriagePreviewProps) {
+  const counts = result
+    ? {
+        confirmed: result.items.filter((i) => i.status === "confirmed").length,
+        unclear: result.items.filter((i) => i.status === "unclear").length,
+        missing: result.items.filter((i) => i.status === "missing").length,
+      }
+    : null;
+
   return (
     <section
       aria-labelledby="triage-heading"
-      className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5"
+      aria-live="polite"
+      className="card-surface flex flex-col gap-4 p-5"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="triage-heading"
           ref={headingRef}
@@ -46,7 +72,7 @@ export function TriagePreview({
       </div>
 
       {result && isStale && !isLoading && (
-        <p className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs text-[var(--muted)]">
+        <p className="rounded-[8px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--muted)]">
           Results are for a previous message. Click{" "}
           <strong className="text-[var(--text)]">Analyse request</strong> to
           update.
@@ -55,68 +81,98 @@ export function TriagePreview({
 
       {isLoading ? (
         <div aria-busy="true" className="flex flex-col gap-3">
-          <p className="text-sm text-[var(--muted)]">
-            {loadingLabel ? `Reading ${loadingLabel}…` : "Reading the request…"}
+          <p className="text-sm font-medium text-[var(--muted)]">
+            {loadingLabel
+              ? `Reading ${loadingLabel}...`
+              : "Reading the request..."}
           </p>
           {[1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="h-20 animate-pulse rounded-lg border border-[var(--border)] bg-[var(--bg)]"
+              className="h-20 animate-pulse rounded-[12px] border border-[var(--border)] bg-[var(--bg)]"
             />
           ))}
         </div>
       ) : !result ? (
-        <div className="flex flex-col gap-3 rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg)] p-4 text-sm text-[var(--muted)]">
-          <p>
-            Paste a client inquiry (or click{" "}
-            <strong className="text-[var(--text)]">Load sample</strong>) and
-            press <strong className="text-[var(--text)]">Analyse request</strong>.
+        <div className="flex flex-col gap-3">
+          <div className="grid gap-3">
+            {EMPTY_DEFINITIONS.map((entry) => (
+              <div
+                key={entry.status}
+                className="flex flex-col gap-1.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg)] p-4"
+              >
+                <div>
+                  <StatusBadge status={entry.status} />
+                </div>
+                <p className="text-sm leading-relaxed text-[var(--text)]">
+                  {entry.definition}
+                </p>
+              </div>
+            ))}
+          </div>
+          <p className="text-sm text-[var(--muted)]">
+            Unknown details are marked{" "}
+            <strong className="text-[var(--text)]">TBC</strong> and never
+            guessed.
           </p>
-          <ul className="flex flex-col gap-2 text-xs">
-            <li className="flex items-center gap-2">
-              <StatusBadge status="confirmed" />
-              <span>Explicitly stated in the client&apos;s words</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <StatusBadge status="unclear" />
-              <span>Subjective or ambiguous wording needing alignment</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <StatusBadge status="missing" />
-              <span>Not mentioned — marked TBC instead of guessed</span>
-            </li>
-          </ul>
         </div>
       ) : (
-        <ul
-          className={`flex flex-col gap-2 transition-opacity ${
+        <div
+          className={`fade-in-180 flex flex-col gap-4 transition-opacity duration-150 ${
             isStale ? "opacity-60" : ""
           }`}
         >
-          {result.items.map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-col gap-1.5 rounded-lg border border-[var(--border)] p-3"
+          {counts && (
+            <div
+              aria-label="Triage status summary"
+              className="flex flex-wrap items-center gap-2"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-medium text-[var(--text)]">
-                  {item.label}
-                </span>
-                <StatusBadge status={item.status} />
-              </div>
-              {item.quote ? (
-                <blockquote className="break-words border-l-2 border-[var(--border)] pl-2.5 font-mono text-xs text-[var(--muted)]">
-                  &ldquo;{item.quote}&rdquo;
-                </blockquote>
-              ) : null}
-              {item.reason ? (
-                <p className="break-words text-xs text-[var(--muted)]">
-                  {item.status === "missing" ? `TBC — ${item.reason}` : item.reason}
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--confirmed-bg)] px-3 py-1 text-xs font-semibold text-[var(--confirmed)]">
+                <ConfirmedIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Confirmed:</span>
+                <span className="font-mono">{counts.confirmed}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--unclear-bg)] px-3 py-1 text-xs font-semibold text-[var(--unclear)]">
+                <UnclearIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Unclear:</span>
+                <span className="font-mono">{counts.unclear}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--missing-bg)] px-3 py-1 text-xs font-semibold text-[var(--missing)]">
+                <MissingIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Missing:</span>
+                <span className="font-mono">{counts.missing}</span>
+              </span>
+            </div>
+          )}
+
+          <ul className="flex flex-col gap-3">
+            {result.items.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-col gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-semibold text-[var(--text)]">
+                    {item.label}
+                  </span>
+                  <StatusBadge status={item.status} />
+                </div>
+                {item.quote ? (
+                  <blockquote className="break-words border-l-2 border-[var(--border)] pl-3 font-mono text-xs leading-relaxed text-[var(--text)]">
+                    &ldquo;{item.quote}&rdquo;
+                  </blockquote>
+                ) : null}
+                {item.reason ? (
+                  <p className="break-words text-sm leading-relaxed text-[var(--muted)]">
+                    {item.status === "missing"
+                      ? `TBC — ${item.reason}`
+                      : item.reason}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

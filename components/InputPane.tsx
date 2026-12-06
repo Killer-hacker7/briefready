@@ -13,8 +13,8 @@ interface InputPaneProps {
 const SHORT_INPUT_THRESHOLD = 40;
 
 /**
- * Client request input pane with live character counter, 5,000-char hard stop,
- * and Analyse request action.
+ * Client request input card with live character counter, 5,000-char limit,
+ * contextual hints, and Analyse request button.
  */
 export function InputPane({
   value,
@@ -37,7 +37,7 @@ export function InputPane({
   return (
     <section
       aria-labelledby="client-request-heading"
-      className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5"
+      className="card-surface flex flex-col gap-3 p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <label
@@ -47,19 +47,21 @@ export function InputPane({
         >
           Client Request
         </label>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onUseSample}
             disabled={isLoading}
-            className="inline-flex min-h-11 items-center px-2 text-xs font-medium text-[var(--accent)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50"
+            className="inline-flex min-h-12 items-center rounded-[8px] px-3 text-sm font-medium text-[var(--accent)] transition-colors hover:bg-[var(--bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Load sample
           </button>
           <span
             aria-live="polite"
             className={`font-mono text-xs ${
-              isAtLimit ? "font-semibold text-[var(--missing)]" : "text-[var(--muted)]"
+              isAtLimit
+                ? "font-semibold text-[var(--missing)]"
+                : "text-[var(--muted)]"
             }`}
           >
             {charCount}/{MAX_INPUT_CHARS}
@@ -76,41 +78,43 @@ export function InputPane({
         disabled={isLoading}
         placeholder="Paste a client email, WhatsApp message, Slack thread, or marketplace DM..."
         aria-describedby="input-limit-hint"
-        className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-base leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 md:text-sm"
+        className="w-full resize-y rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-3 text-base leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 md:text-sm"
       />
 
-      <div id="input-limit-hint" className="min-h-5 text-xs">
+      <div id="input-limit-hint" className="min-h-5 text-sm">
         {isAtLimit ? (
-          <p className="text-[var(--missing)]">
+          <p className="font-medium text-[var(--missing)]">
             Character limit reached ({MAX_INPUT_CHARS.toLocaleString()} max). Extra
             text is blocked.
           </p>
+        ) : isEmpty ? (
+          <p className="text-[var(--muted)]">Paste a request to begin.</p>
         ) : isShort ? (
           <p className="text-[var(--muted)]">
             Tip: Adding more detail helps produce a clearer brief.
           </p>
         ) : (
           <p className="text-[var(--muted)]">
-            Unstated details will be flagged as{" "}
-            <strong className="text-[var(--text)]">TBC</strong>, never invented.
+            Unstated details will be marked{" "}
+            <strong className="text-[var(--text)]">TBC</strong>, never guessed.
           </p>
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-3 pt-1">
+      <div className="hidden items-center justify-between gap-3 pt-1 md:flex">
         <button
           type="button"
           onClick={onAnalyse}
           disabled={isEmpty || isLoading}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:bg-[var(--border)] disabled:text-[var(--muted)]"
         >
           {isLoading ? (
             <>
               <span
                 aria-hidden="true"
-                className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
+                className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
               />
-              <span>Reading the request…</span>
+              <span>Reading the request...</span>
             </>
           ) : (
             <span>Analyse request</span>

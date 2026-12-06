@@ -1,4 +1,5 @@
 import type { Status } from "@/lib/schema";
+import { ConfirmedIcon, MissingIcon, UnclearIcon } from "./Icons";
 
 interface StatusBadgeProps {
   status: Status;
@@ -6,39 +7,37 @@ interface StatusBadgeProps {
 
 const STATUS_CONFIG: Record<
   Status,
-  { label: string; icon: string; className: string }
+  { label: string; className: string; Icon: typeof ConfirmedIcon }
 > = {
   confirmed: {
     label: "Confirmed",
-    icon: "✓",
     className: "bg-[var(--confirmed-bg)] text-[var(--confirmed)]",
+    Icon: ConfirmedIcon,
   },
   unclear: {
     label: "Unclear",
-    icon: "!",
     className: "bg-[var(--unclear-bg)] text-[var(--unclear)]",
+    Icon: UnclearIcon,
   },
   missing: {
     label: "Missing",
-    icon: "×",
     className: "bg-[var(--missing-bg)] text-[var(--missing)]",
+    Icon: MissingIcon,
   },
 };
 
 /**
- * Status pill with both an icon and a text label so colour is never the only signal.
+ * Status pill with an inline SVG icon and text label so colour is never the only signal.
  */
 export function StatusBadge({ status }: StatusBadgeProps) {
-  const config = STATUS_CONFIG[status];
+  const { label, className, Icon } = STATUS_CONFIG[status];
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${config.className}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${className}`}
     >
-      <span aria-hidden="true" className="font-bold leading-none">
-        {config.icon}
-      </span>
-      <span>{config.label}</span>
+      <Icon className="h-3.5 w-3.5 shrink-0" />
+      <span>{label}</span>
     </span>
   );
 }
