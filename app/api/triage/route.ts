@@ -7,6 +7,7 @@ import {
   type GeminiErrorCode,
 } from "@/lib/gemini";
 import { TriageRequestSchema, TriageResponseSchema } from "@/lib/schema";
+import { verifyTriageOutput } from "@/lib/verify";
 
 export const maxDuration = 60;
 
@@ -69,7 +70,24 @@ export async function POST(req: Request) {
 
       const validated = TriageResponseSchema.safeParse(candidate);
       if (validated.success) {
-        return NextResponse.json(validated.data, { status: 200 });
+        const verified = verifyTriageOutput(
+          text,
+          validated.data.items,
+          validated.data.brief
+        );
+        return NextResponse.json(
+          {
+            ...validated.data,
+            items: verified.items,
+            brief: verified.brief,
+            meta: {
+              ...validated.data.meta,
+              demoted: verified.demoted,
+              dropped: verified.dropped,
+            },
+          },
+          { status: 200 }
+        );
       }
 
       if (attempt === 1) {

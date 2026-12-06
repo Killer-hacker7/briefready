@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { Brief, Item } from "./schema";
+import {
+  applyTbcDefaulting,
+  auditNumbersAndDates,
+  normalizeText,
+  verifyQuotes,
+  verifyTriageOutput,
+} from "./verify";
+
+describe("trust pipeline verification (steps 3, 4, 7)", () => {
+  it("normalises text by collapsing whitespace and lowercasing only", () => {
+    assert.equal(normalizeText("  Hello   WORLD\n\tTest! "), "hello world test!");
+  });
+
+  it("handles a made-up quote: demotes failed confirmed to missing, drops failed unclear, and defaults brief field to TBC", () => {
+    const rawText = "Hi! We need a landing page for our bakery in Austin.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "deliverables",
+        status: "confirmed",
+        label: "Landing page",
+        quote: "landing page for our bakery",
+        value: "Landing page for bakery",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "timeline",
+        status: "confirmed",
+        label: "Deadline",
+        quote: "launch by Friday", // made-up quote not in rawText
+        value: "Friday",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i3",
+        category: "design",
+        status: "unclear",
+        label: "Style",
+        quote: "super sleek", // made-up unclear quote not in rawText
+        value: null,
+        reason: "Subjective term",
+        source: "llm",
+      },
+    ];
+    const brief: Brief = {
+      projectSummary: "Landing page for a bakery in Austin.",
+      fields: [
+        { key: "deliverables", label: "Deliverables", value: "Landing page", itemIds: ["i1"] },
+        { key: "deadline", label: "Deadline", value: "Friday", itemIds: ["i2"] },
+      ],
+    };
+
+    const result = verifyTriageOutput(rawText, items, brief);
+
+    assert.equal(result.demoted, 1);
+    assert.equal(result.dropped, 1);
+    assert.equal(result.items.length, 2);
+    assert.equal(result.items[0].status, "confirmed");
+    assert.equal(result.items[1].status, "missing");
+    assert.equal(result.items[1].quote, null);
+    assert.equal(result.items[1].value, null);
+    assert.equal(result.brief.fields[0].value, "Landing page");
+    assert.equal(result.brief.fields[1].value, "TBC");
+  });
+
+  it("handles an invented number or date: demotes confirmed item and sets brief field to TBC", () => {
+    const rawText = "We need a portfolio website with a contact form.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "deliverables",
+        status: "confirmed",
+        label: "Page count",
+        quote: "a portfolio website",
+        value: "5-page portfolio website", // "5" is invented
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "timeline",
+        status: "confirmed",
+        label: "Deadline",
+        quote: "contact form",
+        value: "Launch by January", // "January" is invented
+        reason: null,
+        source: "llm",
+      },
+    ];
+    const brief: Brief = {
+      projectSummary: "Portfolio website.",
+      fields: [
+        { key: "deliverables", label: "Deliverables", value: "5-page portfolio", itemIds: ["i1"] },
+        { key: "deadline", label: "Deadline", value: "January", itemIds: ["i2"] },
+      ],
+    };
+
+    const result = verifyTriageOutput(rawText, items, brief);
+
+    assert.equal(result.demoted, 2);
+    assert.equal(result.dropped, 0);
+    assert.equal(result.items[0].status, "missing");
+    assert.equal(result.items[1].status, "missing");
+    assert.equal(result.brief.fields[0].value, "TBC");
+    assert.equal(result.brief.fields[1].value, "TBC");
+  });
+
+  it("passes a normal message with matching quotes (ignoring case/whitespace) and matching numbers", () => {
+    const rawText = "Hi!   We need a 4-page Shopify store by January 20. Budget is $2,500.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "deliverables",
+        status: "confirmed",
+        label: "Shopify store",
+        quote: "4-PAGE shopify   store", // matches after whitespace collapse + case-fold
+        value: "4-page Shopify store",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "timeline",
+        status: "confirmed",
+        label: "Deadline",
+        quote: "January 20",
+        value: "January 20",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i3",
+        category: "budget",
+        status: "confirmed",
+        label: "Budget",
+        quote: "$2,500",
+        value: "$2,500",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i4",
+        category: "hosting",
+        status: "missing",
+        label: "Hosting",
+        quote: null,
+        value: null,
+        reason: "Not mentioned",
+        source: "llm",
+      },
+    ];
+    const brief: Brief = {
+      projectSummary: "4-page Shopify store due January 20 with $2,500 budget.",
+      fields: [
+        { key: "deliverables", label: "Deliverables", value: "4-page Shopify store", itemIds: ["i1"] },
+        { key: "deadline", label: "Deadline", value: "January 20", itemIds: ["i2"] },
+        { key: "budget", label: "Budget", value: "$2,500", itemIds: ["i3"] },
+        { key: "hosting", label: "Hosting", value: "Shopify", itemIds: ["i4"] }, // no confirmed support -> TBC
+      ],
+    };
+
+    const result = verifyTriageOutput(rawText, items, brief);
+
+    assert.equal(result.demoted, 0);
+    assert.equal(result.dropped, 0);
+    assert.equal(result.items[0].status, "confirmed");
+    assert.equal(result.items[1].status, "confirmed");
+    assert.equal(result.items[2].status, "confirmed");
+    assert.equal(result.items[3].status, "missing");
+    assert.equal(result.brief.fields[0].value, "4-page Shopify store");
+    assert.equal(result.brief.fields[1].value, "January 20");
+    assert.equal(result.brief.fields[2].value, "$2,500");
+    assert.equal(result.brief.fields[3].value, "TBC");
+  });
+
+  it("exposes verifyQuotes, auditNumbersAndDates, and applyTbcDefaulting as separate functions", () => {
+    const raw = "Need a website.";
+    const q = verifyQuotes(
+      [
+        {
+          id: "i1",
+          category: "deliverables",
+          status: "confirmed",
+          label: "Site",
+          quote: "a website",
+          value: "Website (3 pages)",
+          reason: null,
+          source: "llm",
+        },
+      ],
+      raw
+    );
+    assert.equal(q.demoted, 0);
+
+    const n = auditNumbersAndDates(q.items, raw);
+    assert.equal(n.demoted, 1);
+    assert.equal(n.items[0].status, "missing");
+
+    const b = applyTbcDefaulting(
+      {
+        projectSummary: "Website.",
+        fields: [{ key: "deliverables", label: "Deliverables", value: "3 pages", itemIds: ["i1"] }],
+      },
+      n.items
+    );
+    assert.equal(b.fields[0].value, "TBC");
+  });
+});
