@@ -6,6 +6,7 @@ import { StatusBadge } from "./StatusBadge";
 interface TriagePreviewProps {
   result: TriageResponse | null;
   isLoading: boolean;
+  loadingLabel?: string | null;
   isStale?: boolean;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }
@@ -16,6 +17,7 @@ interface TriagePreviewProps {
 export function TriagePreview({
   result,
   isLoading,
+  loadingLabel = null,
   isStale = false,
   headingRef,
 }: TriagePreviewProps) {
@@ -53,7 +55,9 @@ export function TriagePreview({
 
       {isLoading ? (
         <div aria-busy="true" className="flex flex-col gap-3">
-          <p className="text-sm text-[var(--muted)]">Reading the request…</p>
+          <p className="text-sm text-[var(--muted)]">
+            {loadingLabel ? `Reading ${loadingLabel}…` : "Reading the request…"}
+          </p>
           {[1, 2, 3].map((slot) => (
             <div
               key={slot}

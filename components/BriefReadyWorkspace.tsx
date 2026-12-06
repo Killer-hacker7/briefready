@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatEmailDraftForDisplay } from "@/lib/format";
+import type { SamplePreset } from "@/lib/presets";
 import { SAMPLE_CLIENT_REQUEST } from "@/lib/sample-response";
 import {
   TriageResponseSchema,
@@ -13,6 +14,7 @@ import {
 import { ErrorBanner } from "./ErrorBanner";
 import { InputPane } from "./InputPane";
 import { OutputTabs } from "./OutputTabs";
+import { PresetButtons } from "./PresetButtons";
 import { Toast } from "./Toast";
 import { TriagePreview } from "./TriagePreview";
 
@@ -44,6 +46,9 @@ function mapHttpError(status: number, serverMessage?: string): string {
 export function BriefReadyWorkspace() {
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingPresetLabel, setLoadingPresetLabel] = useState<string | null>(
+    null
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [result, setResult] = useState<TriageResponse | null>(null);
   const [analysedText, setAnalysedText] = useState<string | null>(null);
@@ -73,11 +78,14 @@ export function BriefReadyWorkspace() {
     setErrorMessage(null);
   };
 
-  const handleAnalyse = async () => {
-    if (!inputText.trim() || isLoading) return;
+  const runAnalysis = async (
+    requestText: string,
+    presetLabel: string | null
+  ) => {
+    if (!requestText.trim() || isLoading) return;
 
-    const requestText = inputText;
     setIsLoading(true);
+    setLoadingPresetLabel(presetLabel);
     setErrorMessage(null);
     setResult(null);
     setAnalysedText(null);
@@ -129,7 +137,16 @@ export function BriefReadyWorkspace() {
       );
     } finally {
       setIsLoading(false);
+      setLoadingPresetLabel(null);
     }
+  };
+
+  const handleAnalyse = () => runAnalysis(inputText, null);
+
+  const handleSelectPreset = (preset: SamplePreset) => {
+    if (isLoading) return;
+    setInputText(preset.text);
+    void runAnalysis(preset.text, preset.label);
   };
 
   const handleUpdateSummary = (projectSummary: string) => {
@@ -170,6 +187,12 @@ export function BriefReadyWorkspace() {
 
   return (
     <div className="flex flex-col gap-6">
+      <PresetButtons
+        onSelectPreset={handleSelectPreset}
+        isLoading={isLoading}
+        activePresetLabel={loadingPresetLabel}
+      />
+
       {errorMessage && (
         <ErrorBanner
           message={errorMessage}
@@ -189,6 +212,7 @@ export function BriefReadyWorkspace() {
         <TriagePreview
           result={result}
           isLoading={isLoading}
+          loadingLabel={loadingPresetLabel}
           isStale={isStale}
           headingRef={triageHeadingRef}
         />
