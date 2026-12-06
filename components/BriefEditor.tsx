@@ -72,6 +72,7 @@ export function BriefEditor({
                 {isTbc && !isEditing ? (
                   <button
                     type="button"
+                    aria-label={`${field.label}: TBC, tap to edit`}
                     onClick={() => startEditingTbc(field.key)}
                     className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-[var(--missing-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--missing)] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                     title="Click to replace TBC with confirmed details"
@@ -81,15 +82,16 @@ export function BriefEditor({
                     <span className="font-normal">· Tap to edit</span>
                   </button>
                 ) : (
-                  <input
+                  <textarea
                     id={`brief-field-${field.key}`}
-                    type="text"
+                    aria-label={field.label}
+                    rows={2}
                     autoFocus={isEditing}
                     value={field.value}
                     onChange={(e) => onUpdateField(field.key, e.target.value)}
                     onBlur={(e) => handleFieldBlur(field.key, e.target.value)}
                     placeholder="Enter confirmed detail or leave blank for TBC"
-                    className="min-h-12 w-full rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] md:text-sm"
+                    className="min-h-12 w-full resize-y rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] md:text-sm"
                   />
                 )}
               </dd>
