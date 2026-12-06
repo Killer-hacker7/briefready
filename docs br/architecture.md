@@ -135,7 +135,7 @@ Verification, vague-word, pillar and formatting logic are pure functions with un
 Timeout, 429, malformed JSON, model-unavailable and empty input map to friendly banners with retry; input is preserved. Presets keep the demo path short even when typing is a hassle.
 
 ## 10. Model Name Note
-The Round 1 proposal and early form draft used an older Flash model that is no longer served. This project uses `GEMINI_MODEL=gemini-3.8-flash`. Keep Q2 and Q3 on the form updated to say `gemini-3.8-flash` (matching what actually runs).
+The Round 1 proposal and early form draft used an older Flash model that is no longer served. This project uses `GEMINI_MODEL=gemini-3.5-flash-lite` (with optional `GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite`). Keep Q2 and Q3 on the form updated to say `gemini-3.5-flash-lite` (matching what actually runs).
 
 ## 11. Deployment
 GitHub → Vercel. Env vars: `GEMINI_API_KEY`, `GEMINI_MODEL`. Preview per PR; `main` is production.
