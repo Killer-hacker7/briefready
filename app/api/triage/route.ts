@@ -75,6 +75,10 @@ async function callGemini(
         ],
         generationConfig: {
           temperature: GEMINI_TEMPERATURE,
+          maxOutputTokens: 2048,
+          thinkingConfig: {
+            thinkingLevel: "LOW",
+          },
           responseMimeType: "application/json",
           responseSchema: GEMINI_TRIAGE_RESPONSE_SCHEMA,
         },
