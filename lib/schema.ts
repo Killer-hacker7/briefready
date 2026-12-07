@@ -122,11 +122,15 @@ export type TriageResponse = z.infer<typeof TriageResponseSchema>;
 export const TriageRequestSchema = z.object({
   text: z
     .string()
-    .trim()
-    .min(MIN_INPUT_CHARS, "Please paste a client inquiry before analysing.")
     .max(
       MAX_INPUT_CHARS,
       `Input must be ${MAX_INPUT_CHARS.toLocaleString()} characters or fewer.`
+    )
+    .transform((value) => value.trim())
+    .pipe(
+      z
+        .string()
+        .min(MIN_INPUT_CHARS, "Please paste a client inquiry before analysing.")
     ),
 });
 export type TriageRequest = z.infer<typeof TriageRequestSchema>;
