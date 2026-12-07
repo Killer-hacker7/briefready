@@ -8,21 +8,73 @@ import {
   type GeminiErrorCode,
 } from "@/lib/gemini";
 import { buildQuestionsAndEmail } from "@/lib/questions";
+import { getClientIp, triageRateLimiter } from "@/lib/rate-limit";
 import { TriageRequestSchema, TriageResponseSchema } from "@/lib/schema";
 import { verifyTriageOutput } from "@/lib/verify";
 
 export const maxDuration = 60;
 
+const MAX_REQUEST_BYTES = 32 * 1024;
+
 type ApiErrorCode = "INVALID_INPUT" | GeminiErrorCode;
 
-function errorResponse(status: number, code: ApiErrorCode, message: string) {
-  return NextResponse.json({ error: { code, message } }, { status });
+function errorResponse(
+  status: number,
+  code: ApiErrorCode,
+  message: string,
+  headers?: HeadersInit
+) {
+  return NextResponse.json({ error: { code, message } }, { status, headers });
 }
 
 export async function POST(req: Request) {
+  const clientIp = getClientIp(req);
+  const rateLimit = triageRateLimiter.check(clientIp);
+  if (!rateLimit.allowed) {
+    return errorResponse(
+      429,
+      "RATE_LIMITED",
+      "Too many requests right now. Please wait a moment and try again.",
+      { "Retry-After": String(rateLimit.retryAfterSeconds) }
+    );
+  }
+
+  const contentType = req.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return errorResponse(
+      415,
+      "INVALID_INPUT",
+      "Content-Type must be application/json."
+    );
+  }
+
+  const contentLength = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+    return errorResponse(
+      413,
+      "INVALID_INPUT",
+      "Request payload is too large."
+    );
+  }
+
+  let rawBody: string;
+  try {
+    rawBody = await req.text();
+  } catch {
+    return errorResponse(400, "INVALID_INPUT", "Unable to read request body.");
+  }
+
+  if (Buffer.byteLength(rawBody, "utf8") > MAX_REQUEST_BYTES) {
+    return errorResponse(
+      413,
+      "INVALID_INPUT",
+      "Request payload is too large."
+    );
+  }
+
   let body: unknown;
   try {
-    body = await req.json();
+    body = JSON.parse(rawBody);
   } catch {
     return errorResponse(400, "INVALID_INPUT", "Request body must be valid JSON.");
   }

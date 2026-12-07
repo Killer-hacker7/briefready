@@ -57,6 +57,19 @@ function isTimeoutError(err: unknown): boolean {
   );
 }
 
+function isSafetyBlocked(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const promptFeedback = (payload as { promptFeedback?: { blockReason?: unknown } })
+    .promptFeedback;
+  if (typeof promptFeedback?.blockReason === "string" && promptFeedback.blockReason.length > 0) {
+    return true;
+  }
+  const candidates = (payload as { candidates?: unknown[] }).candidates;
+  if (!Array.isArray(candidates) || candidates.length === 0) return false;
+  const finishReason = (candidates[0] as { finishReason?: unknown }).finishReason;
+  return finishReason === "SAFETY" || finishReason === "PROHIBITED_CONTENT";
+}
+
 function extractCandidateText(payload: unknown): string | null {
   if (!payload || typeof payload !== "object") return null;
   const candidates = (payload as { candidates?: unknown[] }).candidates;
@@ -90,13 +103,16 @@ async function attemptSingleModelCall(params: {
   const { text, model, apiKey, retryNudge, timeoutMs, fetchFn } = params;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  )}:generateContent`;
 
   let res: Response;
   try {
     res = await fetchFn(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         systemInstruction: {
@@ -110,7 +126,7 @@ async function attemptSingleModelCall(params: {
         ],
         generationConfig: {
           temperature: GEMINI_TEMPERATURE,
-          maxOutputTokens: 2048,
+          maxOutputTokens: 4096,
           thinkingConfig: {
             thinkingLevel: "LOW",
           },
@@ -162,6 +178,14 @@ async function attemptSingleModelCall(params: {
       502,
       "MODEL_ERROR",
       "Received an unreadable response from the AI service."
+    );
+  }
+
+  if (isSafetyBlocked(data)) {
+    throw new GeminiUpstreamError(
+      400,
+      "MODEL_ERROR",
+      "This inquiry could not be processed by the AI safety filter. Please rephrase and try again."
     );
   }
 
