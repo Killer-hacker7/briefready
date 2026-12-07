@@ -3,7 +3,7 @@ import { BriefReadyLogo } from "@/components/Icons";
 
 export default function Home() {
   return (
-    <div className="relative flex min-h-screen flex-col">
+    <div className="relative flex flex-1 flex-col">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[8px] focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:outline-none"
@@ -64,14 +64,6 @@ export default function Home() {
           <BriefReadyWorkspace />
         </div>
       </main>
-
-      <footer className="border-t border-[var(--border)] bg-[var(--surface)] py-5 pb-24 md:pb-5">
-        <div className="mx-auto w-full max-w-6xl px-4 text-center md:px-8">
-          <p className="text-sm text-[var(--muted)]">
-            Nothing is stored or sent. You stay in control of every message.
-          </p>
-        </div>
-      </footer>
     </div>
   );
 }

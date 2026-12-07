@@ -10,7 +10,7 @@ interface ErrorPageProps {
 
 export default function ErrorPage({ reset }: ErrorPageProps) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
+    <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
       <div
         role="alert"
         className="card-surface flex w-full max-w-md flex-col items-center gap-4 p-8 text-center"

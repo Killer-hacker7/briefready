@@ -3,7 +3,7 @@ import { BriefReadyLogo } from "@/components/Icons";
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
+    <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
       <div className="card-surface flex w-full max-w-md flex-col items-center gap-4 p-8 text-center">
         <BriefReadyLogo className="h-10 w-10" />
         <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">

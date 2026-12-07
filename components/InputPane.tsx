@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { MAX_INPUT_CHARS, MIN_INPUT_CHARS } from "@/lib/constants";
 
 interface InputPaneProps {
@@ -123,6 +124,26 @@ export function InputPane({
           )}
         </button>
       </div>
+
+      <p className="text-xs leading-relaxed text-[var(--muted)]">
+        Your text is sent to Google Gemini to generate your brief. Don&apos;t
+        include passwords or sensitive personal data. By continuing you agree to
+        our{" "}
+        <Link
+          href="/privacy"
+          className="font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+        >
+          Privacy Policy
+        </Link>{" "}
+        and{" "}
+        <Link
+          href="/terms"
+          className="font-medium text-[var(--text)] underline underline-offset-2 hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+        >
+          Terms
+        </Link>
+        .
+      </p>
     </section>
   );
 }
