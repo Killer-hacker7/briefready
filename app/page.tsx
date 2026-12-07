@@ -4,6 +4,12 @@ import { BriefReadyLogo } from "@/components/Icons";
 export default function Home() {
   return (
     <div className="relative flex min-h-screen flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[8px] focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:outline-none"
+      >
+        Skip to main content
+      </a>
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
@@ -33,7 +39,10 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 pb-28 md:px-8 md:py-10 md:pb-12">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 pb-28 md:px-8 md:py-10 md:pb-12"
+      >
         <section
           aria-labelledby="hero-heading"
           className="rise-enter flex flex-col gap-2"

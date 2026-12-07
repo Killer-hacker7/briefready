@@ -80,6 +80,27 @@ export function OutputTabs({
     { id: "questions", label: `Client questions (${questions.length})` },
   ];
 
+  const handleTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = tabs.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    setActiveTab(nextTab.id);
+    tabRefs.current[nextTab.id]?.focus();
+  };
+
   return (
     <section
       aria-label="Editable project outputs"
@@ -93,18 +114,22 @@ export function OutputTabs({
           aria-label="Output sections"
           className="relative flex items-center gap-2 overflow-x-auto"
         >
-          {tabs.map((tab) => {
+          {tabs.map((tab, index) => {
             const selected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                id={`tab-${tab.id}`}
                 ref={(node) => {
                   tabRefs.current[tab.id] = node;
                 }}
                 role="tab"
                 type="button"
                 aria-selected={selected}
+                aria-controls={`tabpanel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
                 className={`min-h-12 shrink-0 whitespace-nowrap px-3.5 py-2.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
                   selected
                     ? "font-semibold text-[var(--accent)]"
@@ -126,26 +151,32 @@ export function OutputTabs({
         </div>
       </div>
 
-      {activeTab === "brief" ? (
-        <BriefEditor
-          brief={brief}
-          onUpdateSummary={onUpdateSummary}
-          onUpdateField={onUpdateField}
-        />
-      ) : activeTab === "checklist" ? (
-        <Checklist
-          entries={checklist}
-          onToggle={onToggleChecklist}
-          onAdd={onAddChecklist}
-          onRemove={onRemoveChecklist}
-        />
-      ) : (
-        <QuestionsEmail
-          questions={questions}
-          emailDraft={emailDraft}
-          onUpdateEmail={onUpdateEmail}
-        />
-      )}
+      <div
+        role="tabpanel"
+        id={`tabpanel-${activeTab}`}
+        aria-labelledby={`tab-${activeTab}`}
+      >
+        {activeTab === "brief" ? (
+          <BriefEditor
+            brief={brief}
+            onUpdateSummary={onUpdateSummary}
+            onUpdateField={onUpdateField}
+          />
+        ) : activeTab === "checklist" ? (
+          <Checklist
+            entries={checklist}
+            onToggle={onToggleChecklist}
+            onAdd={onAddChecklist}
+            onRemove={onRemoveChecklist}
+          />
+        ) : (
+          <QuestionsEmail
+            questions={questions}
+            emailDraft={emailDraft}
+            onUpdateEmail={onUpdateEmail}
+          />
+        )}
+      </div>
 
       <div className="hidden flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4 md:flex">
         <CopyButton

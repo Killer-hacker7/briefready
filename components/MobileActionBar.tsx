@@ -61,7 +61,7 @@ export function MobileActionBar({
           )}
         </button>
       ) : (
-        <div className="flex items-center gap-2 overflow-x-auto">
+        <div className="grid grid-cols-3 gap-1.5">
           <CopyButton
             label="Copy brief"
             getText={() => formatBriefMarkdown(brief)}

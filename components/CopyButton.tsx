@@ -52,7 +52,7 @@ export function CopyButton({
       type="button"
       onClick={handleClick}
       className={`inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[var(--border)] bg-[var(--bg)] font-medium text-[var(--text)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-        compact ? "px-3 py-2 text-xs" : "px-3.5 py-2 text-sm"
+        compact ? "w-full px-2 py-2 text-[11px] sm:text-xs" : "px-3.5 py-2 text-sm"
       }`}
     >
       {copied ? (
