@@ -165,4 +165,64 @@ describe("step 8: question ranking, selection, and email draft", () => {
     assert.ok(emailDraft.includes(`3. ${clientQuestions[2].question}`));
     assert.ok(!emailDraft.includes("4. "));
   });
+
+  it("deduplicates same-category blockers and strips third-person 'The client requires' prefix in emailDraft", () => {
+    const items: Item[] = [
+      {
+        id: "t1",
+        category: "timeline",
+        status: "missing",
+        label: "Deadline",
+        quote: null,
+        value: null,
+        reason: "No deadline mentioned",
+        source: "pillar",
+      },
+      {
+        id: "t2",
+        category: "timeline",
+        status: "unclear",
+        label: "Launch urgency",
+        quote: "launch quickly",
+        value: null,
+        reason: "Subjective",
+        source: "lexicon",
+      },
+      {
+        id: "a1",
+        category: "assets",
+        status: "missing",
+        label: "Assets",
+        quote: null,
+        value: null,
+        reason: "No assets mentioned",
+        source: "pillar",
+      },
+      {
+        id: "h1",
+        category: "hosting",
+        status: "missing",
+        label: "Hosting",
+        quote: null,
+        value: null,
+        reason: "No hosting mentioned",
+        source: "pillar",
+      },
+    ];
+
+    const { clientQuestions, emailDraft } = buildQuestionsAndEmail(items, {
+      projectSummary: "The client requires a landing page for their bakery.",
+    });
+
+    assert.equal(clientQuestions.length, 3);
+    assert.deepEqual(
+      clientQuestions.map((q) => q.itemId),
+      ["t1", "a1", "h1"]
+    );
+    assert.ok(
+      emailDraft.startsWith(
+        "Hi [Name], thanks for reaching out about a landing page for their bakery."
+      )
+    );
+  });
 });

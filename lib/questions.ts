@@ -89,14 +89,35 @@ export function buildNeutralQuestion(item: Item): string {
  */
 export function selectClientQuestions(items: readonly Item[]): ClientQuestion[] {
   const ranked = rankBlockingItems(items);
-  const selected = ranked.slice(0, MAX_CLIENT_QUESTIONS);
   const seenQuestions = new Set<string>();
+  const seenCategories = new Set<Category>();
+  const selectedIds = new Set<string>();
   const questions: ClientQuestion[] = [];
 
-  for (const item of selected) {
+  // Primary pass: at most one question per category so distinct gaps are covered first.
+  for (const item of ranked) {
+    if (questions.length >= MAX_CLIENT_QUESTIONS) break;
+    if (seenCategories.has(item.category)) continue;
     const question = buildNeutralQuestion(item);
     if (seenQuestions.has(question)) continue;
     seenQuestions.add(question);
+    seenCategories.add(item.category);
+    selectedIds.add(item.id);
+    questions.push({
+      priority: questions.length + 1,
+      question,
+      itemId: item.id,
+    });
+  }
+
+  // Secondary pass: fill up to MIN_CLIENT_QUESTIONS from remaining ranked items if needed.
+  for (const item of ranked) {
+    if (questions.length >= MIN_CLIENT_QUESTIONS) break;
+    if (selectedIds.has(item.id)) continue;
+    const question = buildNeutralQuestion(item);
+    if (seenQuestions.has(question)) continue;
+    seenQuestions.add(question);
+    selectedIds.add(item.id);
     questions.push({
       priority: questions.length + 1,
       question,
@@ -120,7 +141,14 @@ export function selectClientQuestions(items: readonly Item[]): ClientQuestion[] 
 }
 
 function formatProjectTopic(projectSummary: string): string {
-  const cleaned = projectSummary.trim().replace(/[.?!]+$/, "");
+  const cleaned = projectSummary
+    .trim()
+    .replace(/[.?!]+$/, "")
+    .replace(
+      /^(?:the\s+)?client\s+(?:is\s+requesting|requests|wants|needs|requires|is\s+looking\s+for)\s+/i,
+      ""
+    )
+    .trim();
   if (!cleaned) return "your project";
   return cleaned.charAt(0).toLowerCase() + cleaned.slice(1);
 }
