@@ -1,6 +1,7 @@
 {
   "name": "briefready",
   "version": "0.1.0",
+  "description": "Turns vague freelance client inquiries into an auditable project brief, deliverables checklist, and prioritised clarification questions without inventing scope.",
   "private": true,
   "scripts": {
     "dev": "next dev",

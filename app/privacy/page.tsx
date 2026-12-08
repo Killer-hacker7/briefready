@@ -16,9 +16,11 @@ export default function PrivacyPage() {
           1. Who we are
         </h2>
         <p className="text-[var(--muted)]">
-          BriefReady is operated by <strong className="text-[var(--text)]">Elite Techies</strong>{" "}
-          ([YOUR LEGAL ENTITY ADDRESS]). If you have any questions about this
-          Privacy Policy or how your data is handled, you can reach us at{" "}
+          BriefReady is operated by{" "}
+          <strong className="text-[var(--text)]">Team Elite Techies</strong>{" "}
+          (a student hackathon project built in India). If you have any
+          questions about this Privacy Policy or how your data is handled, you
+          can reach us at{" "}
           <a
             href="mailto:www.gagan2008@gmail.com"
             className="font-medium text-[var(--accent)] underline underline-offset-2"
@@ -114,10 +116,27 @@ export default function PrivacyPage() {
           database, does not save submitted text on our servers, and does not
           log request bodies in application code. Your text is processed in
           memory only for the duration of the request and returned to your
-          browser. Third-party retention by Vercel (for hosting logs, typically{" "}
-          [VERCEL LOG RETENTION PERIOD]) and Google (for Gemini API requests,
-          typically [GOOGLE GEMINI API RETENTION PERIOD]) is governed by their
-          respective policies.
+          browser. Any server access logs or API-level processing by our
+          third-party providers are retained according to their own policies:
+          see{" "}
+          <a
+            href="https://vercel.com/legal/privacy-policy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-[var(--accent)] underline underline-offset-2"
+          >
+            Vercel&apos;s Privacy Policy
+          </a>{" "}
+          and the{" "}
+          <a
+            href="https://ai.google.dev/gemini-api/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-[var(--accent)] underline underline-offset-2"
+          >
+            Google Gemini API Terms of Service
+          </a>
+          .
         </p>
       </section>
 
@@ -142,8 +161,7 @@ export default function PrivacyPage() {
           and to withdraw consent at any time. Because BriefReady does not store
           your inquiries or maintain user accounts, we generally hold no stored
           personal data after your request completes. To exercise any right or
-          raise a privacy grievance, contact our Grievance Officer
-          ([GRIEVANCE OFFICER NAME]) at{" "}
+          raise a privacy grievance, contact us at{" "}
           <a
             href="mailto:www.gagan2008@gmail.com"
             className="font-medium text-[var(--accent)] underline underline-offset-2"
