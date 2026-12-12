@@ -33,7 +33,7 @@ export function BriefEditor({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-undo-scope="true" className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <label
           htmlFor="brief-project-summary"
