@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPageShell title="Privacy Policy" lastUpdated="December 7, 2026">
+    <LegalPageShell title="Privacy Policy" lastUpdated="December 13, 2026">
       <section className="flex flex-col gap-2">
         <h2 className="text-base font-semibold text-[var(--text)]">
           1. Who we are
@@ -55,9 +55,16 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong className="text-[var(--text)]">Browser storage:</strong>{" "}
-            BriefReady does not currently use cookies,{" "}
-            <code className="font-mono text-xs">localStorage</code>, or{" "}
-            <code className="font-mono text-xs">sessionStorage</code>. See our{" "}
+            BriefReady uses no tracking or advertising cookies. Up to 5 briefs,
+            drafts, and settings (filters, selected profile) are saved locally
+            in your browser&apos;s{" "}
+            <code className="font-mono text-xs">localStorage</code> under{" "}
+            <code className="font-mono text-xs">briefready:v1</code> so your
+            work survives refreshes. This data is never sent to our servers
+            except the inquiry text you submit for analysis, and you can clear
+            it anytime via{" "}
+            <strong className="text-[var(--text)]">Start new brief</strong> or
+            your browser&apos;s site data settings. See our{" "}
             <Link
               href="/cookies"
               className="font-medium text-[var(--accent)] underline underline-offset-2"

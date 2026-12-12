@@ -5,14 +5,14 @@ import { LegalPageShell } from "@/components/LegalPageShell";
 export const metadata: Metadata = {
   title: "Cookie & Local Storage Notice — BriefReady",
   description:
-    "BriefReady uses no tracking or advertising cookies and no localStorage. Learn what browser storage and hosting technologies are used.",
+    "BriefReady uses no tracking or advertising cookies and stores up to 5 briefs locally in your browser's localStorage under briefready:v1.",
 };
 
 export default function CookiesPage() {
   return (
     <LegalPageShell
       title="Cookie & Local Storage Notice"
-      lastUpdated="December 7, 2026"
+      lastUpdated="December 13, 2026"
     >
       <section className="flex flex-col gap-2">
         <h2 className="text-base font-semibold text-[var(--text)]">
@@ -28,14 +28,22 @@ export default function CookiesPage() {
 
       <section className="flex flex-col gap-2">
         <h2 className="text-base font-semibold text-[var(--text)]">
-          Browser storage
+          Browser storage (localStorage)
         </h2>
         <p className="text-[var(--muted)]">
-          BriefReady does not currently use{" "}
-          <code className="font-mono text-xs">localStorage</code> or{" "}
-          <code className="font-mono text-xs">sessionStorage</code>. All
-          text you paste and edit lives only in your browser tab&apos;s active
-          memory and is cleared when you refresh or close the tab.
+          BriefReady stores up to 5 saved briefs, your drafts, edited brief
+          fields, checklist state, active filters, and selected project profile
+          in your browser&apos;s{" "}
+          <code className="font-mono text-xs">localStorage</code> under the key{" "}
+          <code className="font-mono text-xs">briefready:v1</code>. This data
+          stays on your device and is never sent to our servers, except for the
+          inquiry text you explicitly submit for analysis.
+        </p>
+        <p className="text-[var(--muted)]">
+          You can clear your saved brief at any time by clicking{" "}
+          <strong className="text-[var(--text)]">Start new brief</strong>,
+          deleting individual briefs in the saved briefs bar, or clearing site
+          data in your browser settings.
         </p>
       </section>
 

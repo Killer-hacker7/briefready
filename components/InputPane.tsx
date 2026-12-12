@@ -156,7 +156,7 @@ export function InputPane({
   return (
     <section
       aria-labelledby="client-request-heading"
-      className="glass-surface flex flex-col gap-3 rounded-[12px] p-5"
+      className="glass-surface flex flex-col gap-2.5 rounded-[12px] p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <label
@@ -262,7 +262,7 @@ export function InputPane({
           value={value}
           onChange={handleChange}
           maxLength={MAX_INPUT_CHARS}
-          rows={10}
+          rows={4}
           disabled={isLoading}
           placeholder="Paste a client email, WhatsApp message, Slack thread, or marketplace DM..."
           aria-describedby="input-limit-hint"
