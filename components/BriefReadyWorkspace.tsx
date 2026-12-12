@@ -35,12 +35,14 @@ import {
   type WorkspaceSavePayload,
 } from "@/lib/storage";
 import { attachQuoteOffsets } from "@/lib/verify";
+import { hasRestoredBriefData } from "@/lib/restore-banner";
 import { BriefSwitcher } from "./BriefSwitcher";
 import { ErrorBanner } from "./ErrorBanner";
 import { InputPane } from "./InputPane";
 import { MobileActionBar } from "./MobileActionBar";
 import { OutputTabs } from "./OutputTabs";
 import { PresetButtons } from "./PresetButtons";
+import { RestoreBanner } from "./RestoreBanner";
 import { Toast } from "./Toast";
 import { TriagePreview } from "./TriagePreview";
 
@@ -87,6 +89,7 @@ export function BriefReadyWorkspace() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [externalUpdatePending, setExternalUpdatePending] = useState(false);
   const [confirmingNewBrief, setConfirmingNewBrief] = useState(false);
+  const [showRestoreBanner, setShowRestoreBanner] = useState(false);
   const [selectedStatuses, setSelectedStatuses] = useState<Status[]>([]);
   const [selectedGroups, setSelectedGroups] = useState<Group[]>([]);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
@@ -100,6 +103,7 @@ export function BriefReadyWorkspace() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triageHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const confirmClearRef = useRef<HTMLButtonElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
   const hasHydratedRef = useRef(false);
@@ -254,6 +258,9 @@ export function BriefReadyWorkspace() {
           loaded.briefs[0];
         if (active) {
           applyWorkspaceData(active.data, true);
+          if (hasRestoredBriefData(active.data)) {
+            setShowRestoreBanner(true);
+          }
         }
       } else {
         const fresh = createInitialBriefStore();
@@ -421,7 +428,13 @@ export function BriefReadyWorkspace() {
     applyWorkspaceData(emptyData, false);
     const nextStore = updateActiveBriefData(briefStoreRef.current, emptyData);
     commitStoreUpdate(nextStore);
+    setShowRestoreBanner(false);
     showToast("Started a new brief");
+  };
+
+  const handleBannerStartNewBrief = () => {
+    setConfirmingNewBrief(true);
+    requestAnimationFrame(() => confirmClearRef.current?.focus());
   };
 
   const handleUseSample = () => {
@@ -617,7 +630,15 @@ export function BriefReadyWorkspace() {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div>
+      <RestoreBanner
+        visible={showRestoreBanner}
+        isLoading={isLoading}
+        onStartNewBrief={handleBannerStartNewBrief}
+        onDismiss={() => setShowRestoreBanner(false)}
+      />
+
+      <div className="flex flex-col gap-4">
       {externalUpdatePending && (
         <div
           role="status"
@@ -670,6 +691,7 @@ export function BriefReadyWorkspace() {
                   Clear current brief?
                 </span>
                 <button
+                  ref={confirmClearRef}
                   type="button"
                   onClick={handleStartNewBrief}
                   className="inline-flex min-h-9 items-center rounded-[8px] border border-[var(--missing)] bg-[var(--missing-bg)] px-3 text-xs font-semibold text-[var(--missing)] transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
@@ -788,6 +810,7 @@ export function BriefReadyWorkspace() {
       />
 
       <Toast message={toastMessage} />
+      </div>
     </div>
   );
 }
