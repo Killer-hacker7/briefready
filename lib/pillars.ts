@@ -58,11 +58,12 @@ export const REQUIRED_PILLARS: readonly RequiredPillar[] = [
 ];
 
 function isPillarCovered(pillar: RequiredPillar, items: readonly Item[]): boolean {
-  const verifiedItems = items.filter((item) => item.status === "confirmed");
-
-  return verifiedItems.some((item) => {
+  return items.some((item) => {
     if (pillar.acceptedCategories.includes(item.category)) {
       return true;
+    }
+    if (item.status !== "confirmed") {
+      return false;
     }
     const text = [item.label, item.value ?? "", item.quote ?? ""].join(" ").toLowerCase();
     return pillar.keywords.some((kw) => text.includes(kw));

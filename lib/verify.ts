@@ -146,8 +146,32 @@ export function applyTbcDefaulting(brief: Brief, items: Item[]): Brief {
 }
 
 /**
+ * Audits every number in each brief field against the numbers in rawText
+ * (treating comma-formatted numbers like 4,500 and 4500 as equal).
+ * Any field containing a number not present in rawText is set to "TBC".
+ */
+export function auditBriefNumbers(brief: Brief, rawText: string): Brief {
+  const rawNumbers = new Set(extractNumericTokens(normalizeText(rawText)));
+
+  return {
+    ...brief,
+    fields: brief.fields.map((field) => {
+      const fieldNumbers = extractNumericTokens(normalizeText(field.value));
+      const hasInventedNumber = fieldNumbers.some((num) => !rawNumbers.has(num));
+      if (hasInventedNumber) {
+        return {
+          ...field,
+          value: "TBC",
+        };
+      }
+      return field;
+    }),
+  };
+}
+
+/**
  * Runs trust pipeline steps 3 (quote check), 4 (numeric/date audit),
- * 5 (vague-word guard), 6 (pillar backstop), and 7 (TBC defaulting).
+ * 5 (vague-word guard), 6 (pillar backstop), and 7 (TBC defaulting + brief number audit).
  */
 export function verifyTriageOutput(
   rawText: string,
@@ -158,7 +182,8 @@ export function verifyTriageOutput(
   const numberChecked = auditNumbersAndDates(quoteChecked.items, rawText);
   const vagueGuarded = applyVagueWordGuard(numberChecked.items, rawText);
   const pillarChecked = applyPillarBackstop(vagueGuarded);
-  const verifiedBrief = applyTbcDefaulting(brief, pillarChecked);
+  const tbcBrief = applyTbcDefaulting(brief, pillarChecked);
+  const verifiedBrief = auditBriefNumbers(tbcBrief, rawText);
 
   return {
     items: pillarChecked,

@@ -99,4 +99,59 @@ describe("applyPillarBackstop (step 6)", () => {
     assert.equal(pillarItems.length, 0);
     assert.equal(result.length, 4);
   });
+
+  it("does not add duplicate pillar items when missing or unclear items already cover that category", () => {
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "timeline",
+        status: "unclear",
+        label: "Launch urgency",
+        quote: "ASAP",
+        value: null,
+        reason: "ASAP is not a calendar date",
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "hosting",
+        status: "missing",
+        label: "Hosting and Domain",
+        quote: null,
+        value: null,
+        reason: "No hosting mentioned",
+        source: "llm",
+      },
+    ];
+
+    const result = applyPillarBackstop(items);
+    const pillarItems = result.filter((i) => i.source === "pillar");
+
+    assert.deepEqual(
+      pillarItems.map((i) => i.category),
+      ["assets", "architecture"]
+    );
+  });
+
+  it("only matches pillar keywords on confirmed items, not unclear or missing items", () => {
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "other",
+        status: "unclear",
+        label: "Hosting note",
+        quote: "hosting later",
+        value: null,
+        reason: "Not decided",
+        source: "llm",
+      },
+    ];
+
+    const result = applyPillarBackstop(items);
+    const pillarCategories = result
+      .filter((i) => i.source === "pillar")
+      .map((i) => i.category);
+
+    assert.ok(pillarCategories.includes("hosting"));
+  });
 });

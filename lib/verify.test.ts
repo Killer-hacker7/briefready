@@ -212,4 +212,44 @@ describe("trust pipeline verification (steps 3, 4, 7)", () => {
     );
     assert.equal(b.fields[0].value, "TBC");
   });
+
+  it("rejects mismatched brief field numbers ('500' -> 'TBC') and keeps matching numbers ('$4,500' / '4500')", () => {
+    const raw = "Our approved budget is $4,500.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "budget",
+        status: "confirmed",
+        label: "Budget",
+        quote: "budget is $4,500",
+        value: "$4,500",
+        reason: null,
+        source: "llm",
+      },
+    ];
+
+    const rejected = verifyTriageOutput(raw, items, {
+      projectSummary: "Project with a budget.",
+      fields: [
+        { key: "budget", label: "Budget", value: "500", itemIds: ["i1"] },
+      ],
+    });
+    assert.equal(rejected.brief.fields[0].value, "TBC");
+
+    const keptFormatted = verifyTriageOutput(raw, items, {
+      projectSummary: "Project with a $4,500 budget.",
+      fields: [
+        { key: "budget", label: "Budget", value: "$4,500", itemIds: ["i1"] },
+      ],
+    });
+    assert.equal(keptFormatted.brief.fields[0].value, "$4,500");
+
+    const keptUnformatted = verifyTriageOutput(raw, items, {
+      projectSummary: "Project with a 4500 budget.",
+      fields: [
+        { key: "budget", label: "Budget", value: "4500", itemIds: ["i1"] },
+      ],
+    });
+    assert.equal(keptUnformatted.brief.fields[0].value, "4500");
+  });
 });
