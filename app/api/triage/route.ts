@@ -140,11 +140,13 @@ export async function POST(req: Request) {
           text,
           validated.data.items,
           validated.data.brief,
-          profile
+          profile,
+          validated.data.checklist
         );
         const { clientQuestions, emailDraft } = buildQuestionsAndEmail(
           verified.items,
-          verified.brief
+          verified.brief,
+          text
         );
 
         return NextResponse.json(
@@ -152,6 +154,7 @@ export async function POST(req: Request) {
             ...validated.data,
             items: verified.items,
             brief: verified.brief,
+            checklist: verified.checklist,
             clientQuestions,
             emailDraft,
             meta: {

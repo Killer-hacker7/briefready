@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { buildEmailDraft } from "./questions";
 import type { Brief, Item } from "./schema";
 import {
   applyTbcDefaulting,
@@ -523,5 +524,89 @@ describe("attachQuoteOffsets", () => {
       "página web moderna"
     );
     assert.equal(raw.slice(second.quoteStart, second.quoteEnd), "₹45,000");
+  });
+});
+
+describe("unit-aware auditBriefNumbers", () => {
+  it("blocks '10-page site' and '$10' when source only says '10% discount'", () => {
+    const raw = "We offer a 10% discount on annual plans.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "budget",
+        status: "confirmed",
+        label: "Discount",
+        quote: "10% discount",
+        value: "10% discount",
+        reason: null,
+        source: "llm",
+      },
+    ];
+    const brief: Brief = {
+      projectSummary: "10-page site for $10 with 10% discount.",
+      fields: [
+        { key: "pages", label: "Pages", value: "10-page site", itemIds: ["i1"] },
+        { key: "price", label: "Price", value: "$10", itemIds: ["i1"] },
+        { key: "discount", label: "Discount", value: "10%", itemIds: ["i1"] },
+      ],
+    };
+    const checklist = [
+      {
+        id: "c1",
+        text: "Build 10-page site for $10 (10% discount)",
+        owner: "builder" as const,
+        done: false,
+        itemIds: ["i1"],
+      },
+    ];
+
+    const res = verifyTriageOutput(raw, items, brief, "general", checklist);
+    assert.equal(res.brief.fields[0].value, "TBC");
+    assert.equal(res.brief.fields[1].value, "TBC");
+    assert.equal(res.brief.fields[2].value, "10%");
+    assert.equal(res.brief.projectSummary.includes("10-page"), false);
+    assert.equal(res.brief.projectSummary.includes("$10"), false);
+    assert.equal(res.brief.projectSummary.includes("10%"), true);
+    assert.equal(res.checklist[0].text.includes("10-page"), false);
+    assert.equal(res.checklist[0].text.includes("$10"), false);
+    assert.equal(res.checklist[0].text.includes("10%"), true);
+
+    const email = buildEmailDraft(
+      { projectSummary: "10-page site for $10" },
+      [{ priority: 1, question: "Confirm 10-page scope?", itemId: "i1" }],
+      raw
+    );
+    assert.equal(email.includes("10-page"), false);
+    assert.equal(email.includes("$10"), false);
+  });
+
+  it("allows source '$4,500' to validate '$4,500', '4500', and '4.5k', and unit-less to validate unit-less", () => {
+    const raw = "Approved budget is $4,500 and team size is 3.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "budget",
+        status: "confirmed",
+        label: "Budget",
+        quote: "budget is $4,500",
+        value: "$4,500",
+        reason: null,
+        source: "llm",
+      },
+    ];
+
+    const res = verifyTriageOutput(raw, items, {
+      projectSummary: "Project with $4,500 budget and 3 stakeholders.",
+      fields: [
+        { key: "b1", label: "Formatted", value: "$4,500", itemIds: ["i1"] },
+        { key: "b2", label: "Plain", value: "4500", itemIds: ["i1"] },
+        { key: "b3", label: "Short", value: "4.5k", itemIds: ["i1"] },
+        { key: "u1", label: "Unitless", value: "3", itemIds: ["i1"] },
+      ],
+    });
+    assert.deepEqual(
+      res.brief.fields.map((f) => f.value),
+      ["$4,500", "4500", "4.5k", "3"]
+    );
   });
 });
