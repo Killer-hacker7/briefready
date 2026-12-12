@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import type { Brief, Item } from "./schema";
 import {
   applyTbcDefaulting,
+  attachQuoteOffsets,
   auditNumbersAndDates,
   normalizeText,
   verifyQuotes,
@@ -372,5 +373,155 @@ describe("trust pipeline verification (steps 3, 4, 7)", () => {
       ],
     });
     assert.equal(mixed.brief.fields[0].value, "TBC");
+  });
+});
+
+describe("attachQuoteOffsets", () => {
+  it("resolves exact match offsets", () => {
+    const raw = "We need a 5-page Shopify storefront by April 15.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "deliverables",
+        status: "confirmed",
+        label: "Storefront",
+        quote: "5-page Shopify storefront",
+        value: "5-page Shopify storefront",
+        reason: null,
+        source: "llm",
+      },
+    ];
+
+    const [result] = attachQuoteOffsets(items, raw);
+    assert.equal(result.quoteStart, 10);
+    assert.equal(result.quoteEnd, 35);
+    assert.equal(
+      raw.slice(result.quoteStart, result.quoteEnd),
+      "5-page Shopify storefront"
+    );
+  });
+
+  it("resolves case/whitespace-insensitive match when quote has different whitespace", () => {
+    const raw = "We need a   modern\n\tlanding   page for our clinic.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "design",
+        status: "unclear",
+        label: "Style",
+        quote: "Modern landing page",
+        value: null,
+        reason: "Subjective term",
+        source: "llm",
+      },
+    ];
+
+    const [result] = attachQuoteOffsets(items, raw);
+    assert.notEqual(result.quoteStart, undefined);
+    assert.notEqual(result.quoteEnd, undefined);
+    assert.equal(
+      raw.slice(result.quoteStart, result.quoteEnd),
+      "modern\n\tlanding   page"
+    );
+  });
+
+  it("chooses the first unused occurrence when a phrase is repeated", () => {
+    const raw = "Launch by April 15 is ideal, or at latest by April 15.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "timeline",
+        status: "confirmed",
+        label: "Target date",
+        quote: "by April 15",
+        value: "April 15",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "other",
+        status: "confirmed",
+        label: "Hard cutoff",
+        quote: "by April 15",
+        value: "April 15",
+        reason: null,
+        source: "llm",
+      },
+    ];
+
+    const [first, second] = attachQuoteOffsets(items, raw);
+    assert.equal(first.quoteStart, 7);
+    assert.equal(first.quoteEnd, 18);
+    assert.equal(second.quoteStart, 42);
+    assert.equal(second.quoteEnd, 53);
+    assert.equal(raw.slice(first.quoteStart, first.quoteEnd), "by April 15");
+    assert.equal(raw.slice(second.quoteStart, second.quoteEnd), "by April 15");
+  });
+
+  it("leaves quoteStart and quoteEnd undefined when quote is null or not found", () => {
+    const raw = "We need a simple landing page.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "hosting",
+        status: "missing",
+        label: "Hosting",
+        quote: null,
+        value: null,
+        reason: "No hosting mentioned.",
+        source: "pillar",
+      },
+      {
+        id: "i2",
+        category: "budget",
+        status: "unclear",
+        label: "Budget",
+        quote: "completely fabricated phrase nowhere in text",
+        value: null,
+        reason: "Unclear",
+        source: "llm",
+      },
+    ];
+
+    const [missingItem, unmatchedItem] = attachQuoteOffsets(items, raw);
+    assert.equal(missingItem.quoteStart, undefined);
+    assert.equal(missingItem.quoteEnd, undefined);
+    assert.equal(unmatchedItem.quoteStart, undefined);
+    assert.equal(unmatchedItem.quoteEnd, undefined);
+    assert.equal(unmatchedItem.id, "i2");
+  });
+
+  it("resolves accurate UTF-16 offsets in unicode text", () => {
+    const raw = "🚀 Hola! Queremos una página web moderna — budget ₹45,000.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "design",
+        status: "unclear",
+        label: "Modern",
+        quote: "página web   moderna",
+        value: null,
+        reason: "Subjective term",
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "budget",
+        status: "confirmed",
+        label: "Budget",
+        quote: "₹45,000",
+        value: "₹45,000",
+        reason: null,
+        source: "llm",
+      },
+    ];
+
+    const [first, second] = attachQuoteOffsets(items, raw);
+    assert.equal(
+      raw.slice(first.quoteStart, first.quoteEnd),
+      "página web moderna"
+    );
+    assert.equal(raw.slice(second.quoteStart, second.quoteEnd), "₹45,000");
   });
 });
