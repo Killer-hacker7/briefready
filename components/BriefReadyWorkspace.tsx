@@ -16,12 +16,20 @@ import {
   type TriageResponse,
 } from "@/lib/schema";
 import {
+  addBriefToStore,
   AUTOSAVE_DEBOUNCE_MS,
-  clearWorkspaceState,
-  loadWorkspaceState,
-  saveWorkspaceState,
+  createEmptyWorkspacePayload,
+  createInitialBriefStore,
+  deleteBriefFromStore,
+  loadMultiBriefStore,
+  renameBriefInStore,
+  saveMultiBriefStore,
+  updateActiveBriefData,
+  type MultiBriefStore,
+  type WorkspaceSavePayload,
 } from "@/lib/storage";
 import { attachQuoteOffsets } from "@/lib/verify";
+import { BriefSwitcher } from "./BriefSwitcher";
 import { ErrorBanner } from "./ErrorBanner";
 import { InputPane } from "./InputPane";
 import { MobileActionBar } from "./MobileActionBar";
@@ -76,6 +84,10 @@ export function BriefReadyWorkspace() {
   const [selectedGroups, setSelectedGroups] = useState<Group[]>([]);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [flashedItemId, setFlashedItemId] = useState<string | null>(null);
+  const [briefStore, setBriefStore] = useState<MultiBriefStore>(() =>
+    createInitialBriefStore(0)
+  );
+  const briefStoreRef = useRef<MultiBriefStore>(briefStore);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triageHeadingRef = useRef<HTMLHeadingElement | null>(null);
@@ -194,28 +206,52 @@ export function BriefReadyWorkspace() {
     }, 2500);
   };
 
+  const applyWorkspaceData = useCallback(
+    (data: WorkspaceSavePayload, restoreFilters: boolean) => {
+      const restoredResult =
+        data.result && data.analysedText !== null
+          ? {
+              ...data.result,
+              items: attachQuoteOffsets(data.result.items, data.analysedText),
+            }
+          : data.result;
+
+      setInputText(data.inputText);
+      setAnalysedText(data.analysedText);
+      setResult(restoredResult);
+      setBrief(data.brief);
+      setChecklist(data.checklist);
+      setEmailDraft(data.emailDraft);
+      setSelectedStatuses(
+        restoreFilters ? (data.activeFilters?.statuses ?? []) : []
+      );
+      setSelectedGroups(
+        restoreFilters ? (data.activeFilters?.groups ?? []) : []
+      );
+      setActiveItemId(null);
+      setFlashedItemId(null);
+      setErrorMessage(null);
+      setConfirmingNewBrief(false);
+    },
+    []
+  );
+
   useEffect(() => {
     const restoreTimer = setTimeout(() => {
-      const saved = loadWorkspaceState();
-      if (saved) {
-        const restoredText = saved.inputText;
-        const restoredAnalysed = saved.analysedText;
-        const restoredResult =
-          saved.result && restoredAnalysed !== null
-            ? {
-                ...saved.result,
-                items: attachQuoteOffsets(saved.result.items, restoredAnalysed),
-              }
-            : saved.result;
-
-        setInputText(restoredText);
-        setAnalysedText(restoredAnalysed);
-        setResult(restoredResult);
-        setBrief(saved.brief);
-        setChecklist(saved.checklist);
-        setEmailDraft(saved.emailDraft);
-        setSelectedStatuses(saved.activeFilters?.statuses ?? []);
-        setSelectedGroups(saved.activeFilters?.groups ?? []);
+      const loaded = loadMultiBriefStore();
+      if (loaded) {
+        briefStoreRef.current = loaded;
+        setBriefStore(loaded);
+        const active =
+          loaded.briefs.find((b) => b.id === loaded.activeBriefId) ??
+          loaded.briefs[0];
+        if (active) {
+          applyWorkspaceData(active.data, true);
+        }
+      } else {
+        const fresh = createInitialBriefStore();
+        briefStoreRef.current = fresh;
+        setBriefStore(fresh);
       }
       hasHydratedRef.current = true;
     }, 0);
@@ -226,13 +262,13 @@ export function BriefReadyWorkspace() {
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
       abortControllerRef.current?.abort();
     };
-  }, []);
+  }, [applyWorkspaceData]);
 
   useEffect(() => {
     if (!hasHydratedRef.current) return;
 
     const timer = setTimeout(() => {
-      const saveResult = saveWorkspaceState({
+      const nextStore = updateActiveBriefData(briefStoreRef.current, {
         inputText,
         analysedText,
         result,
@@ -244,6 +280,10 @@ export function BriefReadyWorkspace() {
           groups: selectedGroups,
         },
       });
+      briefStoreRef.current = nextStore;
+      setBriefStore(nextStore);
+
+      const saveResult = saveMultiBriefStore(nextStore);
       if (!saveResult.ok && saveResult.quotaExceeded) {
         showToast("Couldn't save locally");
       }
@@ -261,22 +301,90 @@ export function BriefReadyWorkspace() {
     selectedGroups,
   ]);
 
+  const flushCurrentToStore = (): MultiBriefStore => {
+    const flushed = updateActiveBriefData(briefStoreRef.current, {
+      inputText,
+      analysedText,
+      result,
+      brief,
+      checklist,
+      emailDraft,
+      activeFilters: {
+        statuses: selectedStatuses,
+        groups: selectedGroups,
+      },
+    });
+    briefStoreRef.current = flushed;
+    return flushed;
+  };
+
+  const commitStoreUpdate = (nextStore: MultiBriefStore) => {
+    briefStoreRef.current = nextStore;
+    setBriefStore(nextStore);
+    const saveResult = saveMultiBriefStore(nextStore);
+    if (!saveResult.ok && saveResult.quotaExceeded) {
+      showToast("Couldn't save locally");
+    }
+  };
+
+  const handleSelectBrief = (id: string) => {
+    if (isLoading || id === briefStoreRef.current.activeBriefId) return;
+    const flushed = flushCurrentToStore();
+    const target = flushed.briefs.find((b) => b.id === id);
+    if (!target) return;
+
+    abortControllerRef.current?.abort();
+    resetHistory();
+    const nextStore: MultiBriefStore = { ...flushed, activeBriefId: id };
+    commitStoreUpdate(nextStore);
+    applyWorkspaceData(target.data, false);
+  };
+
+  const handleNewBrief = () => {
+    if (isLoading) return;
+    const flushed = flushCurrentToStore();
+    const added = addBriefToStore(flushed);
+    if (!added.ok) return;
+
+    abortControllerRef.current?.abort();
+    resetHistory();
+    commitStoreUpdate(added.store);
+    applyWorkspaceData(added.created.data, false);
+  };
+
+  const handleRenameBrief = (id: string, title: string) => {
+    const flushed = flushCurrentToStore();
+    const nextStore = renameBriefInStore(flushed, id, title);
+    commitStoreUpdate(nextStore);
+  };
+
+  const handleDeleteBrief = (id: string) => {
+    if (isLoading) return;
+    const flushed = flushCurrentToStore();
+    const wasActive = flushed.activeBriefId === id;
+    const nextStore = deleteBriefFromStore(flushed, id);
+    commitStoreUpdate(nextStore);
+
+    if (wasActive) {
+      abortControllerRef.current?.abort();
+      resetHistory();
+      const nextActive =
+        nextStore.briefs.find((b) => b.id === nextStore.activeBriefId) ??
+        nextStore.briefs[0];
+      applyWorkspaceData(
+        nextActive ? nextActive.data : createEmptyWorkspacePayload(),
+        false
+      );
+    }
+  };
+
   const handleStartNewBrief = () => {
     abortControllerRef.current?.abort();
-    setInputText("");
-    setAnalysedText(null);
-    setResult(null);
-    setBrief(null);
-    setChecklist([]);
-    setEmailDraft("");
-    setErrorMessage(null);
-    setConfirmingNewBrief(false);
-    setSelectedStatuses([]);
-    setSelectedGroups([]);
-    setActiveItemId(null);
-    setFlashedItemId(null);
     resetHistory();
-    clearWorkspaceState();
+    const emptyData = createEmptyWorkspacePayload();
+    applyWorkspaceData(emptyData, false);
+    const nextStore = updateActiveBriefData(briefStoreRef.current, emptyData);
+    commitStoreUpdate(nextStore);
     showToast("Started a new brief");
   };
 
@@ -438,6 +546,16 @@ export function BriefReadyWorkspace() {
 
   return (
     <div className="flex flex-col gap-6">
+      <BriefSwitcher
+        briefs={briefStore.briefs}
+        activeBriefId={briefStore.activeBriefId}
+        disabled={isLoading}
+        onSelect={handleSelectBrief}
+        onNew={handleNewBrief}
+        onRename={handleRenameBrief}
+        onDelete={handleDeleteBrief}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PresetButtons
           onSelectPreset={handleSelectPreset}

@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  addBriefToStore,
   clearWorkspaceState,
+  createInitialBriefStore,
+  deleteBriefFromStore,
+  deriveBriefTitle,
+  loadMultiBriefStore,
   loadWorkspaceState,
+  MAX_BRIEFS,
+  renameBriefInStore,
+  saveMultiBriefStore,
   saveWorkspaceState,
   STORAGE_KEY,
+  updateActiveBriefData,
   type StorageLike,
   type WorkspaceSavePayload,
 } from "./storage";
@@ -246,5 +255,88 @@ describe("storage persistence (lib/storage.ts)", () => {
 
     clearWorkspaceState(storage);
     assert.equal(loadWorkspaceState(storage), null);
+  });
+});
+
+describe("multi-brief storage (lib/storage.ts)", () => {
+  it("migrates Prompt 6 single-brief data into brief #1", () => {
+    const storage = createMemoryStorage();
+    const payload = makeSamplePayload();
+    saveWorkspaceState(payload, storage, () => 99_000);
+
+    const migrated = loadMultiBriefStore(storage);
+    assert.ok(migrated !== null);
+    assert.equal(migrated.briefs.length, 1);
+    assert.equal(migrated.activeBriefId, "brief-1");
+    assert.equal(migrated.briefs[0].id, "brief-1");
+    assert.equal(migrated.briefs[0].title, "Edited summary.");
+    assert.equal(migrated.briefs[0].updatedAt, 99_000);
+    assert.equal(migrated.briefs[0].data.inputText, payload.inputText);
+  });
+
+  it("allows creating up to 5 briefs and rejects a 6th", () => {
+    let store = createInitialBriefStore(100);
+    for (let i = 2; i <= MAX_BRIEFS; i++) {
+      const res = addBriefToStore(store, i * 100);
+      assert.equal(res.ok, true);
+      if (res.ok) {
+        store = res.store;
+      }
+    }
+
+    assert.equal(store.briefs.length, 5);
+
+    const sixth = addBriefToStore(store, 600);
+    assert.deepEqual(sixth, { ok: false, reason: "limit_reached" });
+  });
+
+  it("renames a brief and preserves custom title across data updates", () => {
+    let store = createInitialBriefStore(100);
+    store = renameBriefInStore(store, "brief-1", "Acme Tea Store", 200);
+    assert.equal(store.briefs[0].title, "Acme Tea Store");
+    assert.equal(store.briefs[0].isCustomTitle, true);
+
+    store = updateActiveBriefData(store, makeSamplePayload(), 300);
+    assert.equal(store.briefs[0].title, "Acme Tea Store");
+  });
+
+  it("auto-derives title from brief summary or first 40 chars of inputText", () => {
+    const fromSummary = deriveBriefTitle(makeSamplePayload());
+    assert.equal(fromSummary, "Edited summary.");
+
+    const longInput =
+      "We need a very detailed enterprise marketing website with custom animations and CRM sync.";
+    const fromInput = deriveBriefTitle({
+      ...makeSamplePayload(),
+      brief: null,
+      inputText: longInput,
+    });
+    assert.ok(fromInput.length <= 40);
+    assert.equal(fromInput, longInput.slice(0, 40).trimEnd());
+  });
+
+  it("deletes briefs and falls back cleanly on active/last brief, persisting round trip", () => {
+    let store = createInitialBriefStore(100);
+    const added = addBriefToStore(store, 200);
+    assert.equal(added.ok, true);
+    if (!added.ok) return;
+    store = added.store;
+    const secondId = added.created.id;
+
+    // Delete active brief (#2) -> switches back to brief-1
+    store = deleteBriefFromStore(store, secondId, 300);
+    assert.equal(store.briefs.length, 1);
+    assert.equal(store.activeBriefId, "brief-1");
+
+    // Delete last remaining brief -> creates fresh brief-1
+    store = deleteBriefFromStore(store, "brief-1", 400);
+    assert.equal(store.briefs.length, 1);
+    assert.equal(store.briefs[0].title, "Untitled brief");
+
+    // Round trip save & load
+    const storage = createMemoryStorage();
+    assert.deepEqual(saveMultiBriefStore(store, storage), { ok: true });
+    const reloaded = loadMultiBriefStore(storage);
+    assert.deepEqual(reloaded, store);
   });
 });
