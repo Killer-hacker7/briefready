@@ -8,8 +8,9 @@ import type { ProfileId } from "./schema";
 
 export const DEFAULT_FALLBACK_GEMINI_MODEL = "gemini-3.1-flash-lite";
 export const UPSTREAM_RETRY_DELAYS_MS = [1000] as const;
-export const TOTAL_TRIAGE_BUDGET_MS = 55_000;
+export const TOTAL_TRIAGE_BUDGET_MS = 40_000;
 export const PER_ATTEMPT_TIMEOUT_MS = 25_000;
+export const MAX_UPSTREAM_CALLS_PER_REQUEST = 3;
 export const BUSY_ERROR_MESSAGE = "The AI service is busy, please try again.";
 
 export type GeminiErrorCode = "RATE_LIMITED" | "MODEL_ERROR" | "TIMEOUT";
@@ -35,6 +36,7 @@ export interface CallGeminiOptions {
   retryNudge: boolean;
   totalBudgetMs?: number;
   perAttemptTimeoutMs?: number;
+  maxCalls?: number;
   retryDelaysMs?: readonly number[];
   fetchFn?: typeof fetch;
   sleepFn?: (ms: number) => Promise<void>;
@@ -44,6 +46,7 @@ export interface CallGeminiOptions {
 export interface CallGeminiResult {
   rawOutput: unknown;
   model: string;
+  callsMade: number;
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -220,6 +223,7 @@ export async function callGeminiWithRetryAndFallback(
     retryNudge,
     totalBudgetMs = TOTAL_TRIAGE_BUDGET_MS,
     perAttemptTimeoutMs = PER_ATTEMPT_TIMEOUT_MS,
+    maxCalls = MAX_UPSTREAM_CALLS_PER_REQUEST,
     retryDelaysMs = UPSTREAM_RETRY_DELAYS_MS,
     fetchFn = fetch,
     sleepFn = defaultSleep,
@@ -228,8 +232,12 @@ export async function callGeminiWithRetryAndFallback(
 
   const deadline = nowFn() + totalBudgetMs;
   let lastTransientError: RetryableUpstreamError | null = null;
+  let callsMade = 0;
 
   for (let retryIndex = 0; retryIndex <= retryDelaysMs.length; retryIndex++) {
+    if (callsMade >= maxCalls) {
+      break;
+    }
     const remaining = deadline - nowFn();
     if (remaining <= 0) {
       throw new GeminiUpstreamError(
@@ -239,6 +247,7 @@ export async function callGeminiWithRetryAndFallback(
       );
     }
 
+    callsMade++;
     try {
       const rawOutput = await attemptSingleModelCall({
         text,
@@ -249,14 +258,14 @@ export async function callGeminiWithRetryAndFallback(
         timeoutMs: Math.min(perAttemptTimeoutMs, remaining),
         fetchFn,
       });
-      return { rawOutput, model };
+      return { rawOutput, model, callsMade };
     } catch (err) {
       if (!(err instanceof RetryableUpstreamError)) {
         throw err;
       }
       lastTransientError = err;
 
-      if (retryIndex < retryDelaysMs.length) {
+      if (retryIndex < retryDelaysMs.length && callsMade < maxCalls) {
         const delayMs = retryDelaysMs[retryIndex];
         const remainingAfterAttempt = deadline - nowFn();
         if (remainingAfterAttempt <= delayMs) {
@@ -268,9 +277,10 @@ export async function callGeminiWithRetryAndFallback(
   }
 
   const trimmedFallback = fallbackModel?.trim();
-  if (trimmedFallback && trimmedFallback !== model) {
+  if (trimmedFallback && trimmedFallback !== model && callsMade < maxCalls) {
     const remaining = deadline - nowFn();
     if (remaining > 500) {
+      callsMade++;
       try {
         const rawOutput = await attemptSingleModelCall({
           text,
@@ -281,7 +291,7 @@ export async function callGeminiWithRetryAndFallback(
           timeoutMs: Math.min(perAttemptTimeoutMs, remaining),
           fetchFn,
         });
-        return { rawOutput, model: trimmedFallback };
+        return { rawOutput, model: trimmedFallback, callsMade };
       } catch (err) {
         if (err instanceof RetryableUpstreamError) {
           lastTransientError = err;
