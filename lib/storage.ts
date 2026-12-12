@@ -10,15 +10,16 @@ import {
 export const STORAGE_KEY = "briefready:v1";
 export const STORAGE_VERSION = 1 as const;
 export const AUTOSAVE_DEBOUNCE_MS = 500;
+export const MAX_BRIEFS = 5;
+export const BRIEF_LIMIT_MESSAGE =
+  "Limit of 5 reached, delete one to add another";
 
 export const ActiveFiltersSchema = z.object({
   statuses: z.array(StatusSchema),
   groups: z.array(GroupSchema),
 });
 
-export const SavedWorkspaceSchema = z.object({
-  version: z.literal(STORAGE_VERSION),
-  savedAt: z.number().finite(),
+export const WorkspaceDataSchema = z.object({
   inputText: z.string(),
   analysedText: z.string().nullable(),
   result: TriageResponseSchema.nullable(),
@@ -29,8 +30,29 @@ export const SavedWorkspaceSchema = z.object({
   selectedProfile: z.string().nullable().optional(),
 });
 
+export const SavedWorkspaceSchema = WorkspaceDataSchema.extend({
+  version: z.literal(STORAGE_VERSION),
+  savedAt: z.number().finite(),
+});
+
+export const SavedBriefEntrySchema = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  isCustomTitle: z.boolean().optional(),
+  updatedAt: z.number().finite(),
+  data: WorkspaceDataSchema,
+});
+
+export const MultiBriefStoreSchema = z.object({
+  version: z.literal(STORAGE_VERSION),
+  activeBriefId: z.string().min(1),
+  briefs: z.array(SavedBriefEntrySchema).min(1).max(MAX_BRIEFS),
+});
+
 export type SavedWorkspaceState = z.infer<typeof SavedWorkspaceSchema>;
-export type WorkspaceSavePayload = Omit<SavedWorkspaceState, "version" | "savedAt">;
+export type WorkspaceSavePayload = z.infer<typeof WorkspaceDataSchema>;
+export type SavedBriefEntry = z.infer<typeof SavedBriefEntrySchema>;
+export type MultiBriefStore = z.infer<typeof MultiBriefStoreSchema>;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -108,60 +130,18 @@ function removeOldestData(storage: StorageLike): void {
   }
 }
 
-/**
- * Loads and validates saved workspace state from localStorage.
- * Returns null if storage is unavailable, empty, corrupt, or from a different version.
- */
-export function loadWorkspaceState(
-  storage: StorageLike | null = getDefaultStorage()
-): SavedWorkspaceState | null {
-  if (!storage) return null;
-
-  let raw: string | null = null;
-  try {
-    raw = storage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
-
-  if (!raw) return null;
-
-  try {
-    const parsedJson: unknown = JSON.parse(raw);
-    const validated = SavedWorkspaceSchema.safeParse(parsedJson);
-    if (!validated.success) {
-      return null;
-    }
-    return validated.data;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Saves workspace state to localStorage.
- * Retries once after removing the oldest stored entry on quota errors.
- * Never throws; returns { ok: false, quotaExceeded: true } if saving still fails.
- */
-export function saveWorkspaceState(
-  payload: WorkspaceSavePayload,
-  storage: StorageLike | null = getDefaultStorage(),
-  nowFn: () => number = Date.now
+function writeJsonWithQuotaRetry(
+  value: unknown,
+  storage: StorageLike | null
 ): SaveResult {
   if (!storage) {
     // localStorage disabled (e.g. private mode): keep working without saving.
     return { ok: true };
   }
 
-  const record: SavedWorkspaceState = {
-    version: STORAGE_VERSION,
-    savedAt: nowFn(),
-    ...payload,
-  };
-
   let serialized: string;
   try {
-    serialized = JSON.stringify(record);
+    serialized = JSON.stringify(value);
   } catch {
     return { ok: false };
   }
@@ -184,9 +164,285 @@ export function saveWorkspaceState(
   }
 }
 
+export function createEmptyWorkspacePayload(): WorkspaceSavePayload {
+  return {
+    inputText: "",
+    analysedText: null,
+    result: null,
+    brief: null,
+    checklist: [],
+    emailDraft: "",
+  };
+}
+
 /**
- * Clears saved workspace state from localStorage without throwing.
+ * Derives a short brief title from the brief summary or first 40 characters of inputText.
  */
+export function deriveBriefTitle(data: WorkspaceSavePayload): string {
+  const source =
+    data.brief?.projectSummary.trim() || data.inputText.trim() || "";
+  if (!source) return "Untitled brief";
+  const collapsed = source.replace(/\s+/g, " ").trim();
+  return collapsed.length > 40 ? collapsed.slice(0, 40).trimEnd() : collapsed;
+}
+
+function nextBriefId(existingIds: Set<string>, now: number): string {
+  let index = 1;
+  while (existingIds.has(`brief-${index}`)) {
+    index++;
+  }
+  return existingIds.size === 0 ? "brief-1" : `brief-${index}-${now}`;
+}
+
+export function createInitialBriefStore(
+  now: number = Date.now()
+): MultiBriefStore {
+  const data = createEmptyWorkspacePayload();
+  const entry: SavedBriefEntry = {
+    id: "brief-1",
+    title: "Untitled brief",
+    updatedAt: now,
+    data,
+  };
+  return {
+    version: STORAGE_VERSION,
+    activeBriefId: entry.id,
+    briefs: [entry],
+  };
+}
+
+export function addBriefToStore(
+  store: MultiBriefStore,
+  now: number = Date.now()
+):
+  | { ok: true; store: MultiBriefStore; created: SavedBriefEntry }
+  | { ok: false; reason: "limit_reached" } {
+  if (store.briefs.length >= MAX_BRIEFS) {
+    return { ok: false, reason: "limit_reached" };
+  }
+
+  const existingIds = new Set(store.briefs.map((b) => b.id));
+  const data = createEmptyWorkspacePayload();
+  const created: SavedBriefEntry = {
+    id: nextBriefId(existingIds, now),
+    title: "Untitled brief",
+    updatedAt: now,
+    data,
+  };
+
+  return {
+    ok: true,
+    created,
+    store: {
+      ...store,
+      activeBriefId: created.id,
+      briefs: [...store.briefs, created],
+    },
+  };
+}
+
+export function renameBriefInStore(
+  store: MultiBriefStore,
+  id: string,
+  title: string,
+  now: number = Date.now()
+): MultiBriefStore {
+  const trimmed = title.trim().slice(0, 60);
+  if (!trimmed) return store;
+
+  return {
+    ...store,
+    briefs: store.briefs.map((b) =>
+      b.id === id
+        ? { ...b, title: trimmed, isCustomTitle: true, updatedAt: now }
+        : b
+    ),
+  };
+}
+
+export function deleteBriefFromStore(
+  store: MultiBriefStore,
+  id: string,
+  now: number = Date.now()
+): MultiBriefStore {
+  const remaining = store.briefs.filter((b) => b.id !== id);
+  if (remaining.length === 0) {
+    return createInitialBriefStore(now);
+  }
+
+  const nextActiveId =
+    store.activeBriefId === id ? remaining[0].id : store.activeBriefId;
+
+  return {
+    ...store,
+    activeBriefId: nextActiveId,
+    briefs: remaining,
+  };
+}
+
+export function updateActiveBriefData(
+  store: MultiBriefStore,
+  data: WorkspaceSavePayload,
+  now: number = Date.now()
+): MultiBriefStore {
+  const found = store.briefs.some((b) => b.id === store.activeBriefId);
+  if (!found) {
+    const first = store.briefs[0];
+    return {
+      ...store,
+      activeBriefId: first.id,
+      briefs: store.briefs.map((b, idx) =>
+        idx === 0
+          ? {
+              ...b,
+              title: b.isCustomTitle ? b.title : deriveBriefTitle(data),
+              updatedAt: now,
+              data,
+            }
+          : b
+      ),
+    };
+  }
+
+  return {
+    ...store,
+    briefs: store.briefs.map((b) =>
+      b.id === store.activeBriefId
+        ? {
+            ...b,
+            title: b.isCustomTitle ? b.title : deriveBriefTitle(data),
+            updatedAt: now,
+            data,
+          }
+        : b
+    ),
+  };
+}
+
+/**
+ * Loads the multi-brief store from localStorage, migrating Prompt 6 single-brief
+ * data into brief #1 if found. Returns null if empty, corrupt, or wrong version.
+ */
+export function loadMultiBriefStore(
+  storage: StorageLike | null = getDefaultStorage()
+): MultiBriefStore | null {
+  if (!storage) return null;
+
+  let raw: string | null = null;
+  try {
+    raw = storage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+
+  if (!raw) return null;
+
+  try {
+    const parsedJson: unknown = JSON.parse(raw);
+
+    const multi = MultiBriefStoreSchema.safeParse(parsedJson);
+    if (multi.success) {
+      const hasActive = multi.data.briefs.some(
+        (b) => b.id === multi.data.activeBriefId
+      );
+      return hasActive
+        ? multi.data
+        : { ...multi.data, activeBriefId: multi.data.briefs[0].id };
+    }
+
+    // Migrate single-brief format from Prompt 6 into brief #1.
+    const legacy = SavedWorkspaceSchema.safeParse(parsedJson);
+    if (legacy.success) {
+      const { savedAt, ...rest } = legacy.data;
+      const data: WorkspaceSavePayload = {
+        inputText: rest.inputText,
+        analysedText: rest.analysedText,
+        result: rest.result,
+        brief: rest.brief,
+        checklist: rest.checklist,
+        emailDraft: rest.emailDraft,
+        activeFilters: rest.activeFilters,
+        selectedProfile: rest.selectedProfile,
+      };
+      const brief1: SavedBriefEntry = {
+        id: "brief-1",
+        title: deriveBriefTitle(data),
+        updatedAt: savedAt,
+        data,
+      };
+      return {
+        version: STORAGE_VERSION,
+        activeBriefId: brief1.id,
+        briefs: [brief1],
+      };
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveMultiBriefStore(
+  store: MultiBriefStore,
+  storage: StorageLike | null = getDefaultStorage()
+): SaveResult {
+  return writeJsonWithQuotaRetry(store, storage);
+}
+
+/**
+ * Legacy single-brief loader kept for backward compatibility.
+ */
+export function loadWorkspaceState(
+  storage: StorageLike | null = getDefaultStorage()
+): SavedWorkspaceState | null {
+  if (!storage) return null;
+
+  let raw: string | null = null;
+  try {
+    raw = storage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+
+  if (!raw) return null;
+
+  try {
+    const parsedJson: unknown = JSON.parse(raw);
+    const validated = SavedWorkspaceSchema.safeParse(parsedJson);
+    if (validated.success) {
+      return validated.data;
+    }
+    const multi = MultiBriefStoreSchema.safeParse(parsedJson);
+    if (multi.success) {
+      const active =
+        multi.data.briefs.find((b) => b.id === multi.data.activeBriefId) ??
+        multi.data.briefs[0];
+      return {
+        version: STORAGE_VERSION,
+        savedAt: active.updatedAt,
+        ...active.data,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveWorkspaceState(
+  payload: WorkspaceSavePayload,
+  storage: StorageLike | null = getDefaultStorage(),
+  nowFn: () => number = Date.now
+): SaveResult {
+  const record: SavedWorkspaceState = {
+    version: STORAGE_VERSION,
+    savedAt: nowFn(),
+    ...payload,
+  };
+  return writeJsonWithQuotaRetry(record, storage);
+}
+
 export function clearWorkspaceState(
   storage: StorageLike | null = getDefaultStorage()
 ): void {
