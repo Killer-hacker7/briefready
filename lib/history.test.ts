@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   createHistoryState,
+  getUndoRedoShortcutAction,
   HISTORY_GROUP_WINDOW_MS,
   MAX_HISTORY_ENTRIES,
   pushPatch,
@@ -108,5 +109,48 @@ describe("per-field undo/redo history (lib/history.ts)", () => {
       1400 + HISTORY_GROUP_WINDOW_MS + 1
     );
     assert.equal(state.undoStack.length, 3);
+  });
+
+  it("ignores identical before/after values and cancels grouped no-op round trips", () => {
+    let state = createHistoryState<string>();
+    state = pushPatch(state, { field: "field:budget", before: "TBC", after: "TBC" }, 1000);
+    assert.equal(state.undoStack.length, 0);
+
+    // Rapidly changing "TBC" -> "" -> "TBC" within 500ms leaves no history entry
+    state = pushPatch(state, { field: "field:budget", before: "TBC", after: "" }, 1000);
+    state = pushPatch(state, { field: "field:budget", before: "", after: "TBC" }, 1200);
+    assert.equal(state.undoStack.length, 0);
+  });
+
+  it("handles Ctrl+Y, Cmd+Shift+Z, and Ctrl/Cmd+Z only when focus is inside the editor scope", () => {
+    assert.equal(
+      getUndoRedoShortcutAction(
+        { key: "y", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        true
+      ),
+      "redo"
+    );
+    assert.equal(
+      getUndoRedoShortcutAction(
+        { key: "z", ctrlKey: false, metaKey: true, shiftKey: true, altKey: false },
+        true
+      ),
+      "redo"
+    );
+    assert.equal(
+      getUndoRedoShortcutAction(
+        { key: "z", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        true
+      ),
+      "undo"
+    );
+    // Outside editor scope -> ignored
+    assert.equal(
+      getUndoRedoShortcutAction(
+        { key: "y", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        false
+      ),
+      null
+    );
   });
 });
