@@ -179,7 +179,7 @@ export function TriagePreview({
                 <span>Confirmed:</span>
                 <span className="font-mono">{counts.confirmed}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--unclear-bg)] px-3 py-1 text-xs font-semibold text-[var(--unclear)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--unclear-bg)] px-3 py-1 text-xs font-semibold text-[var(--unclear-text)]">
                 <UnclearIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>Unclear:</span>
                 <span className="font-mono">{counts.unclear}</span>
@@ -227,6 +227,13 @@ export function TriagePreview({
                   typeof item.quoteStart === "number" &&
                   typeof item.quoteEnd === "number";
 
+                const statusBorder =
+                  item.status === "confirmed"
+                    ? "border-l-4 border-l-[var(--confirmed)]"
+                    : item.status === "unclear"
+                      ? "border-l-4 border-l-[var(--unclear)]"
+                      : "border-l-4 border-l-[var(--missing)]";
+
                 return (
                   <li
                     key={item.id}
@@ -253,13 +260,13 @@ export function TriagePreview({
                       }
                     }}
                     style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
-                    className={`triage-card-enter flex flex-col gap-2 rounded-[12px] border p-4 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                    className={`triage-card-enter flex flex-col gap-2 rounded-2xl border p-4 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] ${statusBorder} ${
                       hasOffset ? "cursor-pointer" : ""
                     } ${
                       isFlashed
-                        ? "border-[var(--accent)] bg-[var(--bg)] ring-2 ring-[var(--accent)]"
+                        ? "border-[var(--primary)] bg-[var(--bg)] ring-2 ring-[var(--primary)]"
                         : isActive
-                          ? "border-[var(--accent)] bg-[var(--surface)]"
+                          ? "border-[var(--primary)] bg-[var(--surface)]"
                           : "border-[var(--border)] bg-[var(--surface)]"
                     }`}
                   >

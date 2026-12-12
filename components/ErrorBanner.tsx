@@ -19,7 +19,7 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="fade-in-180 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--missing)]/30 bg-[var(--missing-bg)] px-4 py-3 text-sm text-[var(--missing)]"
+      className="fade-in-180 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--missing)]/30 bg-[var(--missing-bg)] px-4 py-3 text-sm text-[var(--missing)]"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5 break-words">
         <AlertIcon className="h-4 w-4 shrink-0" />

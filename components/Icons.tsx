@@ -13,7 +13,14 @@ export function BriefReadyLogo({ className = "h-7 w-7" }: IconProps) {
       fill="none"
       className={className}
     >
-      <rect width="28" height="28" rx="8" fill="#4F46E5" />
+      <defs>
+        <linearGradient id="briefready-sunset-grad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#D6452D" />
+          <stop offset="60%" stopColor="#F2674A" />
+          <stop offset="100%" stopColor="#FFC857" />
+        </linearGradient>
+      </defs>
+      <rect width="28" height="28" rx="8" fill="url(#briefready-sunset-grad)" />
       <rect
         x="7"
         y="7"

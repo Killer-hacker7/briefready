@@ -23,6 +23,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#D6452D",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -31,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col overflow-x-hidden bg-[var(--bg)] font-sans text-base text-[var(--text)] md:text-sm">
+      <body className="flex min-h-full flex-col overflow-x-hidden bg-[var(--bg)] font-sans text-base leading-relaxed text-[var(--ink)] md:text-sm">
         <div className="flex flex-1 flex-col">{children}</div>
         <SiteFooter />
       </body>

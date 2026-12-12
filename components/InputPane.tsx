@@ -77,17 +77,11 @@ function buildHighlightSegments(text: string, items: readonly Item[]): TextSegme
 }
 
 function highlightClasses(status: Status, isActive: boolean): string {
-  const activeRing = isActive
-    ? "ring-2 ring-[var(--accent)] ring-offset-1 shadow-sm"
-    : "hover:brightness-95";
-  switch (status) {
-    case "confirmed":
-      return `bg-[var(--confirmed-bg)] text-[var(--confirmed)] border-b-2 border-[var(--confirmed)] ${activeRing}`;
-    case "unclear":
-      return `bg-[var(--unclear-bg)] text-[var(--unclear)] border-b-2 border-[var(--unclear)] ${activeRing}`;
-    case "missing":
-      return `bg-[var(--missing-bg)] text-[var(--missing)] border-b-2 border-[var(--missing)] ${activeRing}`;
+  void status;
+  if (isActive) {
+    return "bg-[var(--highlight)] text-[var(--ink)] border-b-2 border-[var(--primary)] ring-2 ring-[var(--primary)]/35 shadow-sm";
   }
+  return "bg-[var(--highlight)] text-[var(--ink)] border-b-2 border-[var(--peach)] hover:border-[var(--primary)]";
 }
 
 const SHORT_INPUT_THRESHOLD = 40;
@@ -156,7 +150,7 @@ export function InputPane({
   return (
     <section
       aria-labelledby="client-request-heading"
-      className="glass-surface flex flex-col gap-2.5 rounded-[12px] p-4"
+      className="glass-surface flex flex-col gap-2.5 rounded-2xl p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <label
@@ -301,7 +295,7 @@ export function InputPane({
           type="button"
           onClick={onAnalyse}
           disabled={isEmpty || isLoading}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-[8px] bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition-[transform,opacity,background-color] duration-150 hover:opacity-95 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:bg-[var(--border)] disabled:text-[var(--muted)] disabled:active:scale-100"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-[transform,opacity,background-color] duration-150 hover:bg-[var(--primary-bright)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:cursor-not-allowed disabled:bg-[var(--border)] disabled:text-[var(--muted)] disabled:shadow-none disabled:active:scale-100"
         >
           {isLoading ? (
             <>
