@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MAX_INPUT_CHARS, MIN_INPUT_CHARS } from "@/lib/constants";
-import type { Item, Status } from "@/lib/schema";
+import { DEFAULT_PROFILE_ID, PROJECT_PROFILES } from "@/lib/profiles";
+import type { Item, ProfileId, Status } from "@/lib/schema";
 
 interface InputPaneProps {
   value: string;
@@ -11,6 +12,8 @@ interface InputPaneProps {
   onAnalyse: () => void;
   onUseSample: () => void;
   isLoading: boolean;
+  profile?: ProfileId;
+  onChangeProfile?: (profile: ProfileId) => void;
   items?: readonly Item[];
   isStale?: boolean;
   activeItemId?: string | null;
@@ -99,6 +102,8 @@ export function InputPane({
   onAnalyse,
   onUseSample,
   isLoading,
+  profile = DEFAULT_PROFILE_ID,
+  onChangeProfile,
   items = [],
   isStale = false,
   activeItemId = null,
@@ -193,6 +198,31 @@ export function InputPane({
           </span>
         </div>
       </div>
+
+      {onChangeProfile && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="project-profile-select"
+            className="text-xs font-medium text-[var(--muted)]"
+          >
+            Project profile
+          </label>
+          <select
+            id="project-profile-select"
+            aria-label="Project profile"
+            value={profile}
+            disabled={isLoading}
+            onChange={(e) => onChangeProfile(e.target.value as ProfileId)}
+            className="min-h-9 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {PROJECT_PROFILES.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {showHighlightView ? (
         <div

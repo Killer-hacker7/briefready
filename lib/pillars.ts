@@ -1,4 +1,5 @@
-import type { Category, Item } from "./schema";
+import { getProjectProfile } from "./profiles";
+import type { Category, Item, ProfileId } from "./schema";
 
 export interface RequiredPillar {
   key: string;
@@ -82,13 +83,19 @@ function nextPillarId(existingIds: Set<string>): string {
 
 /**
  * Step 6: Deterministic pillar backstop.
- * Adds a Missing item (source "pillar") for each required decision not covered by a verified item.
+ * Adds a Missing item (source "pillar") for each required decision (plus profile-specific pillars)
+ * not covered by a verified item.
  */
-export function applyPillarBackstop(items: Item[]): Item[] {
+export function applyPillarBackstop(items: Item[], profileId?: ProfileId): Item[] {
   const result = [...items];
   const existingIds = new Set(result.map((item) => item.id));
+  const profile = getProjectProfile(profileId);
+  const allPillars: readonly RequiredPillar[] = [
+    ...REQUIRED_PILLARS,
+    ...profile.extraPillars,
+  ];
 
-  for (const pillar of REQUIRED_PILLARS) {
+  for (const pillar of allPillars) {
     if (isPillarCovered(pillar, result)) {
       continue;
     }

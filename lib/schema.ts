@@ -11,6 +11,15 @@ import {
  * Kept flat with enums and nullable fields for Gemini JSON schema compatibility.
  */
 
+export const ProfileIdSchema = z.enum([
+  "general",
+  "web-dev",
+  "ui-ux",
+  "copywriting",
+  "branding",
+]);
+export type ProfileId = z.infer<typeof ProfileIdSchema>;
+
 export const StatusSchema = z.enum(["confirmed", "unclear", "missing"]);
 export type Status = z.infer<typeof StatusSchema>;
 
@@ -134,5 +143,6 @@ export const TriageRequestSchema = z.object({
         .string()
         .min(MIN_INPUT_CHARS, "Please paste a client inquiry before analysing.")
     ),
+  profile: ProfileIdSchema.optional().default("general"),
 });
 export type TriageRequest = z.infer<typeof TriageRequestSchema>;
