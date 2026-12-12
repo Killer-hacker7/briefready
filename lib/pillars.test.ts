@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { applyPillarBackstop } from "./pillars";
+import { applyPillarBackstop, dedupeItemsByCategory } from "./pillars";
 import type { Item } from "./schema";
 
 describe("applyPillarBackstop (step 6)", () => {
@@ -153,5 +153,134 @@ describe("applyPillarBackstop (step 6)", () => {
       .map((i) => i.category);
 
     assert.ok(pillarCategories.includes("hosting"));
+  });
+});
+
+describe("dedupeItemsByCategory", () => {
+  it("merges two LLM Missing cards for the same category and combines differing reason text", () => {
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "hosting",
+        status: "missing",
+        label: "Hosting provider",
+        quote: null,
+        value: null,
+        reason: "No hosting provider was specified.",
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "hosting",
+        status: "missing",
+        label: "Domain registration",
+        quote: null,
+        value: null,
+        reason: "Domain registrar is also unknown.",
+        source: "llm",
+      },
+    ];
+
+    const result = dedupeItemsByCategory(items);
+    assert.equal(result.length, 1);
+    assert.equal(result[0].category, "hosting");
+    assert.equal(result[0].status, "missing");
+    assert.equal(
+      result[0].reason,
+      "No hosting provider was specified. Domain registrar is also unknown."
+    );
+  });
+
+  it("keeps LLM Unclear card with source quote over backstop Missing card", () => {
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "timeline",
+        status: "unclear",
+        label: "Launch urgency",
+        quote: "ASAP",
+        value: null,
+        reason: "ASAP is not a calendar date.",
+        source: "llm",
+      },
+      {
+        id: "pillar-1",
+        category: "timeline",
+        status: "missing",
+        label: "Deadline",
+        quote: null,
+        value: null,
+        reason: "No specific launch date or deadline was provided.",
+        source: "pillar",
+      },
+    ];
+
+    const result = dedupeItemsByCategory(items);
+    assert.equal(result.length, 1);
+    assert.equal(result[0].id, "i1");
+    assert.equal(result[0].status, "unclear");
+    assert.equal(result[0].quote, "ASAP");
+    assert.equal(
+      result[0].reason,
+      "ASAP is not a calendar date. No specific launch date or deadline was provided."
+    );
+  });
+
+  it("handles Confirmed + Missing for the same category: keeps Confirmed when only it has a quote, keeps Missing/Unclear when both have quotes", () => {
+    const confirmedWithQuoteOnly: Item[] = [
+      {
+        id: "i1",
+        category: "budget",
+        status: "confirmed",
+        label: "Budget",
+        quote: "approved budget is $4,500",
+        value: "$4,500",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "budget",
+        status: "missing",
+        label: "Budget",
+        quote: null,
+        value: null,
+        reason: "No budget mentioned.",
+        source: "llm",
+      },
+    ];
+
+    const keptConfirmed = dedupeItemsByCategory(confirmedWithQuoteOnly);
+    assert.equal(keptConfirmed.length, 1);
+    assert.equal(keptConfirmed[0].status, "confirmed");
+    assert.equal(keptConfirmed[0].value, "$4,500");
+
+    const conflictingWithQuotes: Item[] = [
+      {
+        id: "i1",
+        category: "timeline",
+        status: "confirmed",
+        label: "Launch date",
+        quote: "live by March 10",
+        value: "March 10",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "timeline",
+        status: "unclear",
+        label: "Launch date conflict",
+        quote: "moved the promo campaign up",
+        value: null,
+        reason: "Conflicting launch dates mentioned.",
+        source: "llm",
+      },
+    ];
+
+    const keptBlocker = dedupeItemsByCategory(conflictingWithQuotes);
+    assert.equal(keptBlocker.length, 1);
+    assert.equal(keptBlocker[0].status, "unclear");
+    assert.equal(keptBlocker[0].id, "i2");
   });
 });

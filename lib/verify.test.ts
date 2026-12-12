@@ -252,4 +252,125 @@ describe("trust pipeline verification (steps 3, 4, 7)", () => {
     });
     assert.equal(keptUnformatted.brief.fields[0].value, "4500");
   });
+
+  it("handles sample #7 ($4,500): turns cut-off '500' to 'TBC' and keeps '$4,500'", () => {
+    const raw =
+      "We need a 5-page Shopify storefront for our specialty tea brand featuring product collections, subscription checkout via Stripe, and a wholesale inquiry form. We already own the domain on Namecheap and will provide all product photography, logo files, and written copy. Our hard launch deadline is April 15, and our approved budget is $4,500.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "deliverables",
+        status: "confirmed",
+        label: "Storefront",
+        quote: "5-page Shopify storefront",
+        value: "5-page Shopify storefront",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "assets",
+        status: "confirmed",
+        label: "Assets",
+        quote: "provide all product photography, logo files, and written copy",
+        value: "Client provides photography, logo, and copy",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i3",
+        category: "hosting",
+        status: "confirmed",
+        label: "Domain",
+        quote: "own the domain on Namecheap",
+        value: "Namecheap domain",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i4",
+        category: "timeline",
+        status: "confirmed",
+        label: "Deadline",
+        quote: "hard launch deadline is April 15",
+        value: "April 15",
+        reason: null,
+        source: "llm",
+      },
+      {
+        id: "i5",
+        category: "budget",
+        status: "confirmed",
+        label: "Budget",
+        quote: "approved budget is $4,500",
+        value: "$4,500",
+        reason: null,
+        source: "llm",
+      },
+    ];
+
+    const cutOff = verifyTriageOutput(raw, items, {
+      projectSummary: "5-page Shopify storefront for specialty tea brand.",
+      fields: [
+        { key: "budget", label: "Budget", value: "500", itemIds: ["i5"] },
+        { key: "deadline", label: "Deadline", value: "April 15", itemIds: ["i4"] },
+      ],
+    });
+    assert.equal(cutOff.brief.fields[0].value, "TBC");
+    assert.equal(cutOff.brief.fields[1].value, "April 15");
+
+    const fullBudget = verifyTriageOutput(raw, items, {
+      projectSummary: "5-page Shopify storefront for specialty tea brand.",
+      fields: [
+        { key: "budget", label: "Budget", value: "$4,500", itemIds: ["i5"] },
+      ],
+    });
+    assert.equal(fullBudget.brief.fields[0].value, "$4,500");
+  });
+
+  it("audits numeric formats (₹45,000, 4.5k, $4.5k, 10%, 2 weeks, 1,200.50) and rejects mixed valid+invented numbers", () => {
+    const raw =
+      "Budget is ₹45,000 or $4.5k (4.5k), deposit 10%, timeline 2 weeks, setup fee 1,200.50.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "budget",
+        status: "confirmed",
+        label: "Budget",
+        quote: "Budget is ₹45,000 or $4.5k",
+        value: "₹45,000",
+        reason: null,
+        source: "llm",
+      },
+    ];
+
+    const valid = verifyTriageOutput(raw, items, {
+      projectSummary: "Project brief.",
+      fields: [
+        { key: "inr", label: "INR", value: "₹45,000", itemIds: ["i1"] },
+        { key: "short", label: "Short", value: "4.5k", itemIds: ["i1"] },
+        { key: "usdShort", label: "USD Short", value: "$4.5k", itemIds: ["i1"] },
+        { key: "pct", label: "Deposit", value: "10%", itemIds: ["i1"] },
+        { key: "time", label: "Timeline", value: "2 weeks", itemIds: ["i1"] },
+        { key: "dec", label: "Fee", value: "1,200.50", itemIds: ["i1"] },
+      ],
+    });
+    assert.deepEqual(
+      valid.brief.fields.map((f) => f.value),
+      ["₹45,000", "4.5k", "$4.5k", "10%", "2 weeks", "1,200.50"]
+    );
+
+    const mixed = verifyTriageOutput(raw, items, {
+      projectSummary: "Project brief.",
+      fields: [
+        {
+          key: "mixed",
+          label: "Mixed",
+          value: "₹45,000 plus $500 extra",
+          itemIds: ["i1"],
+        },
+      ],
+    });
+    assert.equal(mixed.brief.fields[0].value, "TBC");
+  });
 });
