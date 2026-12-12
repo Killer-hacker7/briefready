@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   createHistoryState,
+  getUndoRedoShortcutAction,
   HISTORY_GROUP_WINDOW_MS,
   MAX_HISTORY_ENTRIES,
   pushPatch,
@@ -108,5 +109,36 @@ describe("per-field undo/redo history (lib/history.ts)", () => {
       1400 + HISTORY_GROUP_WINDOW_MS + 1
     );
     assert.equal(state.undoStack.length, 3);
+  });
+
+  it("handles Ctrl+Y, Cmd+Shift+Z, and Ctrl/Cmd+Z only when focus is inside the editor/header scope", () => {
+    assert.equal(
+      getUndoRedoShortcutAction(
+        { key: "y", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        true
+      ),
+      "redo"
+    );
+    assert.equal(
+      getUndoRedoShortcutAction(
+        { key: "z", ctrlKey: false, metaKey: true, shiftKey: true, altKey: false },
+        true
+      ),
+      "redo"
+    );
+    assert.equal(
+      getUndoRedoShortcutAction(
+        { key: "z", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        true
+      ),
+      "undo"
+    );
+    assert.equal(
+      getUndoRedoShortcutAction(
+        { key: "y", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+        false
+      ),
+      null
+    );
   });
 });

@@ -107,3 +107,24 @@ export function stepRedo<T>(state: HistoryState<T>): {
     patch,
   };
 }
+
+/**
+ * Determines whether a keyboard event inside the editor scope triggers undo or redo.
+ * Supports Ctrl/Cmd+Z (undo), Ctrl/Cmd+Shift+Z (redo), and Ctrl/Cmd+Y (redo).
+ */
+export function getUndoRedoShortcutAction(
+  event: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean },
+  isInsideEditorScope: boolean
+): "undo" | "redo" | null {
+  if (!isInsideEditorScope) return null;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+
+  const key = event.key.toLowerCase();
+  if (key === "y" && !event.shiftKey) {
+    return "redo";
+  }
+  if (key === "z") {
+    return event.shiftKey ? "redo" : "undo";
+  }
+  return null;
+}

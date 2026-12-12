@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUndoRedo } from "@/hooks/useUndoRedo";
+import { getUndoRedoShortcutAction } from "@/lib/history";
 import { MIN_INPUT_CHARS } from "@/lib/constants";
 import { formatEmailDraftForDisplay } from "@/lib/format";
 import type { SamplePreset } from "@/lib/presets";
@@ -154,22 +155,16 @@ export function BriefReadyWorkspace() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      if (event.key.toLowerCase() !== "z") return;
-
       const active = document.activeElement;
-      if (active instanceof HTMLElement) {
-        const isTextInput =
-          active.tagName === "INPUT" ||
-          active.tagName === "TEXTAREA" ||
-          active.isContentEditable;
-        if (isTextInput && !active.closest("[data-undo-scope='true']")) {
-          return;
-        }
-      }
+      const isInsideEditor =
+        active instanceof HTMLElement &&
+        Boolean(active.closest("[data-undo-scope='true']"));
+
+      const action = getUndoRedoShortcutAction(event, isInsideEditor);
+      if (!action) return;
 
       event.preventDefault();
-      if (event.shiftKey) {
+      if (action === "redo") {
         handleRedo();
       } else {
         handleUndo();
