@@ -6,9 +6,9 @@ import {
 } from "./prompt";
 
 export const DEFAULT_FALLBACK_GEMINI_MODEL = "gemini-3.1-flash-lite";
-export const UPSTREAM_RETRY_DELAYS_MS = [1000, 3000] as const;
+export const UPSTREAM_RETRY_DELAYS_MS = [1000] as const;
 export const TOTAL_TRIAGE_BUDGET_MS = 55_000;
-export const PER_ATTEMPT_TIMEOUT_MS = 45_000;
+export const PER_ATTEMPT_TIMEOUT_MS = 25_000;
 export const BUSY_ERROR_MESSAGE = "The AI service is busy, please try again.";
 
 export type GeminiErrorCode = "RATE_LIMITED" | "MODEL_ERROR" | "TIMEOUT";
@@ -105,6 +105,11 @@ async function attemptSingleModelCall(params: {
     model
   )}:generateContent`;
 
+  const controller = new AbortController();
+  const timeoutTimer = setTimeout(() => {
+    controller.abort(new DOMException("Request timed out", "TimeoutError"));
+  }, timeoutMs);
+
   let res: Response;
   try {
     res = await fetchFn(url, {
@@ -113,7 +118,7 @@ async function attemptSingleModelCall(params: {
         "Content-Type": "application/json",
         "x-goog-api-key": apiKey,
       },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: controller.signal,
       body: JSON.stringify({
         systemInstruction: {
           parts: [{ text: TRIAGE_SYSTEM_PROMPT }],
@@ -137,13 +142,11 @@ async function attemptSingleModelCall(params: {
     });
   } catch (err) {
     if (isTimeoutError(err)) {
-      throw new GeminiUpstreamError(
-        504,
-        "TIMEOUT",
-        "The AI service took too long to respond. Please try again."
-      );
+      throw new RetryableUpstreamError(504, "TIMEOUT", BUSY_ERROR_MESSAGE);
     }
     throw new RetryableUpstreamError(502, "MODEL_ERROR", BUSY_ERROR_MESSAGE);
+  } finally {
+    clearTimeout(timeoutTimer);
   }
 
   if (res.status === 429) {
@@ -155,11 +158,7 @@ async function attemptSingleModelCall(params: {
   }
 
   if (res.status === 408 || res.status === 504) {
-    throw new GeminiUpstreamError(
-      504,
-      "TIMEOUT",
-      "The AI service timed out. Please try again."
-    );
+    throw new RetryableUpstreamError(504, "TIMEOUT", BUSY_ERROR_MESSAGE);
   }
 
   if (!res.ok) {
@@ -203,8 +202,8 @@ async function attemptSingleModelCall(params: {
 }
 
 /**
- * Calls Gemini with up to 2 retries (1s, 3s) for transient 503, 429, and network errors
- * within the total time budget, then tries `fallbackModel` if the primary model still fails.
+ * Calls Gemini with 1 short-backoff retry (1s) for transient 503, 429, timeout, and network errors
+ * within the total time budget, then fails over immediately to `fallbackModel` if the primary model fails.
  */
 export async function callGeminiWithRetryAndFallback(
   options: CallGeminiOptions

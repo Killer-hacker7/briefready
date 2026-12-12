@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     return errorResponse(
       429,
       "RATE_LIMITED",
-      "Too many requests right now. Please wait a moment and try again.",
+      `Too many requests, wait ${rateLimit.retryAfterSeconds} seconds`,
       { "Retry-After": String(rateLimit.retryAfterSeconds) }
     );
   }
