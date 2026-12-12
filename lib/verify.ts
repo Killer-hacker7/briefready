@@ -1,5 +1,5 @@
 import { applyPillarBackstop } from "./pillars";
-import type { Brief, Item } from "./schema";
+import type { Brief, Item, ProfileId } from "./schema";
 import { applyVagueWordGuard } from "./vague";
 
 const MONTH_OR_DAY_TOKEN_RE =
@@ -413,12 +413,13 @@ export function attachQuoteOffsets(items: readonly Item[], rawText: string): Ite
 export function verifyTriageOutput(
   rawText: string,
   items: Item[],
-  brief: Brief
+  brief: Brief,
+  profileId?: ProfileId
 ): { items: Item[]; brief: Brief; demoted: number; dropped: number } {
   const quoteChecked = verifyQuotes(items, rawText);
   const numberChecked = auditNumbersAndDates(quoteChecked.items, rawText);
   const vagueGuarded = applyVagueWordGuard(numberChecked.items, rawText);
-  const pillarChecked = applyPillarBackstop(vagueGuarded);
+  const pillarChecked = applyPillarBackstop(vagueGuarded, profileId);
   const itemsWithOffsets = attachQuoteOffsets(pillarChecked, rawText);
   const tbcBrief = applyTbcDefaulting(brief, itemsWithOffsets);
   const verifiedBrief = auditBriefNumbers(tbcBrief, rawText);

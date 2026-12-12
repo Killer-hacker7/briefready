@@ -1,9 +1,10 @@
 import { GEMINI_TEMPERATURE } from "./constants";
 import {
+  buildTriageSystemPrompt,
   buildTriageUserPrompt,
   GEMINI_TRIAGE_RESPONSE_SCHEMA,
-  TRIAGE_SYSTEM_PROMPT,
 } from "./prompt";
+import type { ProfileId } from "./schema";
 
 export const DEFAULT_FALLBACK_GEMINI_MODEL = "gemini-3.1-flash-lite";
 export const UPSTREAM_RETRY_DELAYS_MS = [1000] as const;
@@ -27,6 +28,7 @@ export class GeminiUpstreamError extends Error {
 
 export interface CallGeminiOptions {
   text: string;
+  profile?: ProfileId;
   model: string;
   fallbackModel?: string;
   apiKey: string;
@@ -94,13 +96,14 @@ class RetryableUpstreamError extends Error {
 
 async function attemptSingleModelCall(params: {
   text: string;
+  profile?: ProfileId;
   model: string;
   apiKey: string;
   retryNudge: boolean;
   timeoutMs: number;
   fetchFn: typeof fetch;
 }): Promise<unknown> {
-  const { text, model, apiKey, retryNudge, timeoutMs, fetchFn } = params;
+  const { text, profile, model, apiKey, retryNudge, timeoutMs, fetchFn } = params;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent`;
@@ -121,7 +124,7 @@ async function attemptSingleModelCall(params: {
       signal: controller.signal,
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{ text: TRIAGE_SYSTEM_PROMPT }],
+          parts: [{ text: buildTriageSystemPrompt(profile) }],
         },
         contents: [
           {
@@ -210,6 +213,7 @@ export async function callGeminiWithRetryAndFallback(
 ): Promise<CallGeminiResult> {
   const {
     text,
+    profile,
     model,
     fallbackModel,
     apiKey,
@@ -238,6 +242,7 @@ export async function callGeminiWithRetryAndFallback(
     try {
       const rawOutput = await attemptSingleModelCall({
         text,
+        profile,
         model,
         apiKey,
         retryNudge,
@@ -269,6 +274,7 @@ export async function callGeminiWithRetryAndFallback(
       try {
         const rawOutput = await attemptSingleModelCall({
           text,
+          profile,
           model: trimmedFallback,
           apiKey,
           retryNudge,

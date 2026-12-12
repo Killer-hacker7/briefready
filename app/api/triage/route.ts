@@ -98,7 +98,7 @@ export async function POST(req: Request) {
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   const fallbackModel =
     process.env.GEMINI_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_GEMINI_MODEL;
-  const { text } = parsedRequest.data;
+  const { text, profile } = parsedRequest.data;
   const startedAt = Date.now();
   const deadline = startedAt + TOTAL_TRIAGE_BUDGET_MS;
 
@@ -116,6 +116,7 @@ export async function POST(req: Request) {
     try {
       const { rawOutput, model: usedModel } = await callGeminiWithRetryAndFallback({
         text,
+        profile,
         model,
         fallbackModel,
         apiKey,
@@ -138,7 +139,8 @@ export async function POST(req: Request) {
         const verified = verifyTriageOutput(
           text,
           validated.data.items,
-          validated.data.brief
+          validated.data.brief,
+          profile
         );
         const { clientQuestions, emailDraft } = buildQuestionsAndEmail(
           verified.items,

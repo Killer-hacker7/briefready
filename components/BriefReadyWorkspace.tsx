@@ -6,12 +6,15 @@ import { MIN_INPUT_CHARS } from "@/lib/constants";
 import { formatEmailDraftForDisplay } from "@/lib/format";
 import type { SamplePreset } from "@/lib/presets";
 import { SAMPLE_CLIENT_REQUEST } from "@/lib/sample-response";
+import { DEFAULT_PROFILE_ID } from "@/lib/profiles";
 import {
+  ProfileIdSchema,
   TriageResponseSchema,
   type Brief,
   type ChecklistEntry,
   type ChecklistOwner,
   type Group,
+  type ProfileId,
   type Status,
   type TriageResponse,
 } from "@/lib/schema";
@@ -84,6 +87,8 @@ export function BriefReadyWorkspace() {
   const [selectedGroups, setSelectedGroups] = useState<Group[]>([]);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [flashedItemId, setFlashedItemId] = useState<string | null>(null);
+  const [selectedProfile, setSelectedProfile] =
+    useState<ProfileId>(DEFAULT_PROFILE_ID);
   const [briefStore, setBriefStore] = useState<MultiBriefStore>(() =>
     createInitialBriefStore(0)
   );
@@ -228,6 +233,10 @@ export function BriefReadyWorkspace() {
       setSelectedGroups(
         restoreFilters ? (data.activeFilters?.groups ?? []) : []
       );
+      const parsedProfile = ProfileIdSchema.safeParse(data.selectedProfile);
+      setSelectedProfile(
+        parsedProfile.success ? parsedProfile.data : DEFAULT_PROFILE_ID
+      );
       setActiveItemId(null);
       setFlashedItemId(null);
       setErrorMessage(null);
@@ -279,6 +288,7 @@ export function BriefReadyWorkspace() {
           statuses: selectedStatuses,
           groups: selectedGroups,
         },
+        selectedProfile,
       });
       briefStoreRef.current = nextStore;
       setBriefStore(nextStore);
@@ -299,6 +309,7 @@ export function BriefReadyWorkspace() {
     emailDraft,
     selectedStatuses,
     selectedGroups,
+    selectedProfile,
   ]);
 
   const flushCurrentToStore = (): MultiBriefStore => {
@@ -313,6 +324,7 @@ export function BriefReadyWorkspace() {
         statuses: selectedStatuses,
         groups: selectedGroups,
       },
+      selectedProfile,
     });
     briefStoreRef.current = flushed;
     return flushed;
@@ -428,7 +440,7 @@ export function BriefReadyWorkspace() {
       const response = await fetch("/api/triage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: requestText }),
+        body: JSON.stringify({ text: requestText, profile: selectedProfile }),
         signal: controller.signal,
       });
 
@@ -614,6 +626,8 @@ export function BriefReadyWorkspace() {
             onAnalyse={handleAnalyse}
             onUseSample={handleUseSample}
             isLoading={isLoading}
+            profile={selectedProfile}
+            onChangeProfile={setSelectedProfile}
             items={result?.items}
             isStale={isStale}
             activeItemId={activeItemId}
