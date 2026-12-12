@@ -7,6 +7,7 @@ import { formatEmailDraftForDisplay } from "@/lib/format";
 import type { SamplePreset } from "@/lib/presets";
 import { SAMPLE_CLIENT_REQUEST } from "@/lib/sample-response";
 import { DEFAULT_PROFILE_ID } from "@/lib/profiles";
+import { exportDocx, exportPdf } from "@/lib/export";
 import {
   ProfileIdSchema,
   TriageResponseSchema,
@@ -551,6 +552,42 @@ export function BriefReadyWorkspace() {
     setChecklist(next);
   };
 
+  const getExportData = () => {
+    if (!result || !brief) return null;
+    const activeEntry = briefStore.briefs.find(
+      (b) => b.id === briefStore.activeBriefId
+    );
+    return {
+      title: activeEntry?.title || brief.projectSummary || "Project Brief",
+      brief,
+      items: result.items,
+      questions: result.clientQuestions,
+      emailDraft,
+    };
+  };
+
+  const handleExportWord = async () => {
+    const data = getExportData();
+    if (!data) return;
+    try {
+      await exportDocx(data);
+      showToast("Exported Word (.docx)");
+    } catch {
+      showToast("Could not export brief");
+    }
+  };
+
+  const handleExportPdf = async () => {
+    const data = getExportData();
+    if (!data) return;
+    try {
+      await exportPdf(data);
+      showToast("Exported PDF (.pdf)");
+    } catch {
+      showToast("Could not export brief");
+    }
+  };
+
   const isEmpty = inputText.trim().length < MIN_INPUT_CHARS;
   const isStale = Boolean(
     result && analysedText !== null && inputText !== analysedText
@@ -677,6 +714,9 @@ export function BriefReadyWorkspace() {
               canRedo={canRedo}
               onUndo={handleUndo}
               onRedo={handleRedo}
+              onExportWord={handleExportWord}
+              onExportPdf={handleExportPdf}
+              exportDisabled={!result || !brief}
             />
           )}
         </div>
@@ -693,6 +733,8 @@ export function BriefReadyWorkspace() {
         emailDraft={emailDraft}
         onCopied={(label) => showToast(`${label} copied to clipboard`)}
         onCopyFailed={() => showToast("Could not copy to clipboard")}
+        onExportWord={handleExportWord}
+        onExportPdf={handleExportPdf}
       />
 
       <Toast message={toastMessage} />

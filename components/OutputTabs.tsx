@@ -15,6 +15,7 @@ import type {
 import { BriefEditor } from "./BriefEditor";
 import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
+import { ExportMenu } from "./ExportMenu";
 import { QuestionsEmail } from "./QuestionsEmail";
 
 type OutputTab = "brief" | "checklist" | "questions";
@@ -41,6 +42,9 @@ interface OutputTabsProps {
   canRedo?: boolean;
   onUndo?: () => void;
   onRedo?: () => void;
+  onExportWord?: () => Promise<void>;
+  onExportPdf?: () => Promise<void>;
+  exportDisabled?: boolean;
 }
 
 /**
@@ -69,6 +73,9 @@ export function OutputTabs({
   canRedo = false,
   onUndo,
   onRedo,
+  onExportWord,
+  onExportPdf,
+  exportDisabled = false,
 }: OutputTabsProps) {
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
   const [indicator, setIndicator] = useState({ left: 0, width: 0 });
@@ -244,6 +251,15 @@ export function OutputTabs({
           onCopied={onCopied}
           onFailed={onCopyFailed}
         />
+        {onExportWord && onExportPdf && (
+          <div className="ml-auto">
+            <ExportMenu
+              disabled={exportDisabled}
+              onExportWord={onExportWord}
+              onExportPdf={onExportPdf}
+            />
+          </div>
+        )}
       </div>
     </section>
   );
