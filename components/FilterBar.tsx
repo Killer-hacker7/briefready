@@ -26,17 +26,11 @@ const GROUP_OPTIONS: readonly Group[] = [
 ];
 
 function statusPillClasses(status: Status, active: boolean): string {
+  void status;
   if (!active) {
-    return "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--bg)] hover:text-[var(--text)]";
+    return "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--primary)] hover:text-[var(--ink)]";
   }
-  switch (status) {
-    case "confirmed":
-      return "border-[var(--confirmed)] bg-[var(--confirmed-bg)] text-[var(--confirmed)]";
-    case "unclear":
-      return "border-[var(--unclear)] bg-[var(--unclear-bg)] text-[var(--unclear)]";
-    case "missing":
-      return "border-[var(--missing)] bg-[var(--missing-bg)] text-[var(--missing)]";
-  }
+  return "border-[var(--primary)] bg-[var(--primary)] text-white shadow-xs";
 }
 
 /**
@@ -56,7 +50,7 @@ export function FilterBar({
   return (
     <div
       aria-label="Filter triage items"
-      className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg)] p-3"
+      className="flex flex-col gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
