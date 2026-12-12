@@ -3,6 +3,7 @@
 import { formatBriefMarkdown, formatChecklistMarkdown, formatQuestionsMarkdown } from "@/lib/format";
 import type { Brief, ChecklistEntry, ClientQuestion } from "@/lib/schema";
 import { CopyButton } from "./CopyButton";
+import { ExportMenu } from "./ExportMenu";
 
 interface MobileActionBarProps {
   hasResult: boolean;
@@ -15,6 +16,8 @@ interface MobileActionBarProps {
   emailDraft: string;
   onCopied: (label: string) => void;
   onCopyFailed: () => void;
+  onExportWord?: () => Promise<void>;
+  onExportPdf?: () => Promise<void>;
 }
 
 /**
@@ -32,6 +35,8 @@ export function MobileActionBar({
   emailDraft,
   onCopied,
   onCopyFailed,
+  onExportWord,
+  onExportPdf,
 }: MobileActionBarProps) {
   return (
     <div
@@ -61,7 +66,7 @@ export function MobileActionBar({
           )}
         </button>
       ) : (
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-4 gap-1.5">
           <CopyButton
             label="Copy brief"
             getText={() => formatBriefMarkdown(brief)}
@@ -83,6 +88,15 @@ export function MobileActionBar({
             onFailed={onCopyFailed}
             compact
           />
+          {onExportWord && onExportPdf && (
+            <ExportMenu
+              disabled={!hasResult || !brief}
+              onExportWord={onExportWord}
+              onExportPdf={onExportPdf}
+              compact
+              dropUp
+            />
+          )}
         </div>
       )}
     </div>
