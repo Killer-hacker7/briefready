@@ -23,6 +23,7 @@ import {
   addBriefToStore,
   AUTOSAVE_DEBOUNCE_MS,
   createEmptyWorkspacePayload,
+  createExternalStorageHandler,
   createInitialBriefStore,
   deleteBriefFromStore,
   loadMultiBriefStore,
@@ -83,6 +84,7 @@ export function BriefReadyWorkspace() {
   const [checklist, setChecklist] = useState<ChecklistEntry[]>([]);
   const [emailDraft, setEmailDraft] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [externalUpdatePending, setExternalUpdatePending] = useState(false);
   const [confirmingNewBrief, setConfirmingNewBrief] = useState(false);
   const [selectedStatuses, setSelectedStatuses] = useState<Status[]>([]);
   const [selectedGroups, setSelectedGroups] = useState<Group[]>([]);
@@ -275,7 +277,31 @@ export function BriefReadyWorkspace() {
   }, [applyWorkspaceData]);
 
   useEffect(() => {
-    if (!hasHydratedRef.current) return;
+    const handleStorage = createExternalStorageHandler(() => {
+      setExternalUpdatePending(true);
+    });
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
+  const handleReloadFromOtherTab = () => {
+    const loaded = loadMultiBriefStore();
+    if (loaded) {
+      briefStoreRef.current = loaded;
+      setBriefStore(loaded);
+      const active =
+        loaded.briefs.find((b) => b.id === loaded.activeBriefId) ??
+        loaded.briefs[0];
+      if (active) {
+        applyWorkspaceData(active.data, true);
+      }
+    }
+    resetHistory();
+    setExternalUpdatePending(false);
+  };
+
+  useEffect(() => {
+    if (!hasHydratedRef.current || externalUpdatePending) return;
 
     const timer = setTimeout(() => {
       const nextStore = updateActiveBriefData(briefStoreRef.current, {
@@ -311,6 +337,7 @@ export function BriefReadyWorkspace() {
     selectedStatuses,
     selectedGroups,
     selectedProfile,
+    externalUpdatePending,
   ]);
 
   const flushCurrentToStore = (): MultiBriefStore => {
@@ -334,6 +361,7 @@ export function BriefReadyWorkspace() {
   const commitStoreUpdate = (nextStore: MultiBriefStore) => {
     briefStoreRef.current = nextStore;
     setBriefStore(nextStore);
+    if (externalUpdatePending) return;
     const saveResult = saveMultiBriefStore(nextStore);
     if (!saveResult.ok && saveResult.quotaExceeded) {
       showToast("Couldn't save locally");
@@ -595,6 +623,33 @@ export function BriefReadyWorkspace() {
 
   return (
     <div className="flex flex-col gap-4">
+      {externalUpdatePending && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-xs text-[var(--text)]"
+        >
+          <span>
+            BriefReady was updated in another tab. Reload to see the latest.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleReloadFromOtherTab}
+              className="inline-flex min-h-9 items-center rounded-[8px] bg-[var(--accent)] px-3 text-xs font-semibold text-white hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              Reload
+            </button>
+            <button
+              type="button"
+              onClick={() => setExternalUpdatePending(false)}
+              className="inline-flex min-h-9 items-center rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <BriefSwitcher
         briefs={briefStore.briefs}
         activeBriefId={briefStore.activeBriefId}

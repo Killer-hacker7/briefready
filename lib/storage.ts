@@ -453,3 +453,27 @@ export function clearWorkspaceState(
     // Ignore storage errors when clearing.
   }
 }
+
+/**
+ * Returns true if a browser `storage` event affects BriefReady's stored data
+ * (either STORAGE_KEY or a full storage clear where key === null).
+ */
+export function shouldHandleExternalStorageEvent(event: {
+  key: string | null;
+}): boolean {
+  return event.key === STORAGE_KEY || event.key === null;
+}
+
+/**
+ * Creates a `storage` event handler that invokes `onExternalUpdate` only when
+ * another tab modifies or clears STORAGE_KEY.
+ */
+export function createExternalStorageHandler(
+  onExternalUpdate: () => void
+): (event: Pick<StorageEvent, "key">) => void {
+  return (event) => {
+    if (shouldHandleExternalStorageEvent(event)) {
+      onExternalUpdate();
+    }
+  };
+}
