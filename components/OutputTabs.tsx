@@ -37,6 +37,10 @@ interface OutputTabsProps {
   flashedItemId?: string | null;
   onHoverItem?: (itemId: string | null) => void;
   onSelectItem?: (itemId: string) => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 /**
@@ -61,6 +65,10 @@ export function OutputTabs({
   flashedItemId = null,
   onHoverItem,
   onSelectItem,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
 }: OutputTabsProps) {
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
   const [indicator, setIndicator] = useState({ left: 0, width: 0 });
@@ -116,7 +124,7 @@ export function OutputTabs({
         isStale ? "opacity-60" : ""
       }`}
     >
-      <div className="border-b border-[var(--border)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)]">
         <div
           role="tablist"
           aria-label="Output sections"
@@ -157,6 +165,31 @@ export function OutputTabs({
             }}
           />
         </div>
+
+        {onUndo && onRedo && (
+          <div className="flex items-center gap-1 pb-1">
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              aria-label="Undo edit"
+              title="Undo (Ctrl/Cmd+Z)"
+              className="inline-flex min-h-9 items-center rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              aria-label="Redo edit"
+              title="Redo (Ctrl/Cmd+Shift+Z)"
+              className="inline-flex min-h-9 items-center rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Redo
+            </button>
+          </div>
+        )}
       </div>
 
       <div
@@ -171,16 +204,18 @@ export function OutputTabs({
             onUpdateField={onUpdateField}
           />
         ) : activeTab === "checklist" ? (
-          <Checklist
-            entries={checklist}
-            onToggle={onToggleChecklist}
-            onAdd={onAddChecklist}
-            onRemove={onRemoveChecklist}
-            activeItemId={activeItemId}
-            flashedItemId={flashedItemId}
-            onHoverItem={onHoverItem}
-            onSelectItem={onSelectItem}
-          />
+          <div data-undo-scope="true">
+            <Checklist
+              entries={checklist}
+              onToggle={onToggleChecklist}
+              onAdd={onAddChecklist}
+              onRemove={onRemoveChecklist}
+              activeItemId={activeItemId}
+              flashedItemId={flashedItemId}
+              onHoverItem={onHoverItem}
+              onSelectItem={onSelectItem}
+            />
+          </div>
         ) : (
           <QuestionsEmail
             questions={questions}

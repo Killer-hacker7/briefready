@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useUndoRedo } from "@/hooks/useUndoRedo";
 import { MIN_INPUT_CHARS } from "@/lib/constants";
 import { formatEmailDraftForDisplay } from "@/lib/format";
 import type { SamplePreset } from "@/lib/presets";
@@ -81,6 +82,83 @@ export function BriefReadyWorkspace() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
   const hasHydratedRef = useRef(false);
+  const {
+    canUndo,
+    canRedo,
+    record: recordHistory,
+    undo: undoHistory,
+    redo: redoHistory,
+    reset: resetHistory,
+  } = useUndoRedo<string | ChecklistEntry[]>();
+
+  const applyHistoryPatch = useCallback(
+    (field: string, value: string | ChecklistEntry[]) => {
+      if (field === "summary" && typeof value === "string") {
+        setBrief((prev) => (prev ? { ...prev, projectSummary: value } : prev));
+        return;
+      }
+      if (field.startsWith("field:") && typeof value === "string") {
+        const key = field.slice("field:".length);
+        setBrief((prev) =>
+          prev
+            ? {
+                ...prev,
+                fields: prev.fields.map((f) =>
+                  f.key === key ? { ...f, value } : f
+                ),
+              }
+            : prev
+        );
+        return;
+      }
+      if (field === "checklist" && Array.isArray(value)) {
+        setChecklist(value);
+      }
+    },
+    []
+  );
+
+  const handleUndo = useCallback(() => {
+    const patch = undoHistory();
+    if (patch) {
+      applyHistoryPatch(patch.field, patch.before);
+    }
+  }, [undoHistory, applyHistoryPatch]);
+
+  const handleRedo = useCallback(() => {
+    const patch = redoHistory();
+    if (patch) {
+      applyHistoryPatch(patch.field, patch.after);
+    }
+  }, [redoHistory, applyHistoryPatch]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (event.key.toLowerCase() !== "z") return;
+
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) {
+        const isTextInput =
+          active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.isContentEditable;
+        if (isTextInput && !active.closest("[data-undo-scope='true']")) {
+          return;
+        }
+      }
+
+      event.preventDefault();
+      if (event.shiftKey) {
+        handleRedo();
+      } else {
+        handleUndo();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleUndo, handleRedo]);
 
   const triggerFlash = (itemId: string) => {
     setActiveItemId(itemId);
@@ -197,6 +275,7 @@ export function BriefReadyWorkspace() {
     setSelectedGroups([]);
     setActiveItemId(null);
     setFlashedItemId(null);
+    resetHistory();
     clearWorkspaceState();
     showToast("Started a new brief");
   };
@@ -235,6 +314,7 @@ export function BriefReadyWorkspace() {
     setSelectedGroups([]);
     setActiveItemId(null);
     setFlashedItemId(null);
+    resetHistory();
 
     try {
       const response = await fetch("/api/triage", {
@@ -307,10 +387,17 @@ export function BriefReadyWorkspace() {
   };
 
   const handleUpdateSummary = (projectSummary: string) => {
+    if (brief) {
+      recordHistory("summary", brief.projectSummary, projectSummary);
+    }
     setBrief((prev) => (prev ? { ...prev, projectSummary } : prev));
   };
 
   const handleUpdateField = (key: string, value: string) => {
+    const currentField = brief?.fields.find((f) => f.key === key);
+    if (currentField) {
+      recordHistory(`field:${key}`, currentField.value, value);
+    }
     setBrief((prev) =>
       prev
         ? {
@@ -322,20 +409,26 @@ export function BriefReadyWorkspace() {
   };
 
   const handleToggleChecklist = (id: string) => {
-    setChecklist((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item))
+    const next = checklist.map((item) =>
+      item.id === id ? { ...item, done: !item.done } : item
     );
+    recordHistory("checklist", checklist, next);
+    setChecklist(next);
   };
 
   const handleAddChecklist = (owner: ChecklistOwner, text: string) => {
-    setChecklist((prev) => [
-      ...prev,
+    const next: ChecklistEntry[] = [
+      ...checklist,
       { id: `c-${Date.now()}`, text, owner, done: false, itemIds: [] },
-    ]);
+    ];
+    recordHistory("checklist", checklist, next);
+    setChecklist(next);
   };
 
   const handleRemoveChecklist = (id: string) => {
-    setChecklist((prev) => prev.filter((item) => item.id !== id));
+    const next = checklist.filter((item) => item.id !== id);
+    recordHistory("checklist", checklist, next);
+    setChecklist(next);
   };
 
   const isEmpty = inputText.trim().length < MIN_INPUT_CHARS;
@@ -448,6 +541,10 @@ export function BriefReadyWorkspace() {
               flashedItemId={flashedItemId}
               onHoverItem={setActiveItemId}
               onSelectItem={triggerFlash}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
             />
           )}
         </div>
