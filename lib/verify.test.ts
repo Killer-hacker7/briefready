@@ -566,4 +566,55 @@ describe("auditBriefNumbers on projectSummary and checklist", () => {
     assert.equal(res.checklist[0].text.includes("500)"), false);
     assert.equal(res.checklist[0].text.includes("$4,500"), true);
   });
+
+  it("remaps merged itemIds in brief.fields and checklist so applyTbcDefaulting keeps valid fields and offsets stay intact", () => {
+    const raw = "Our approved budget is $4,500.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "budget",
+        status: "missing",
+        label: "Budget missing",
+        quote: null,
+        value: null,
+        reason: "No budget mentioned",
+        source: "llm",
+      },
+      {
+        id: "i2",
+        category: "budget",
+        status: "confirmed",
+        label: "Budget",
+        quote: "approved budget is $4,500",
+        value: "$4,500",
+        reason: null,
+        source: "llm",
+      },
+    ];
+    const brief: Brief = {
+      projectSummary: "Website with $4,500 budget.",
+      fields: [{ key: "budget", label: "Budget", value: "$4,500", itemIds: ["i1"] }],
+    };
+    const checklist = [
+      {
+        id: "c1",
+        text: "Confirm $4,500 budget",
+        owner: "client" as const,
+        done: false,
+        itemIds: ["i1"],
+      },
+    ];
+
+    const res = verifyTriageOutput(raw, items, brief, "general", checklist);
+    assert.equal(res.brief.fields[0].value, "$4,500");
+    assert.deepEqual(res.brief.fields[0].itemIds, ["i2"]);
+    assert.deepEqual(res.checklist[0].itemIds, ["i2"]);
+
+    const kept = res.items.find((i) => i.id === "i2");
+    assert.ok(kept);
+    assert.equal(
+      raw.slice(kept.quoteStart, kept.quoteEnd),
+      "approved budget is $4,500"
+    );
+  });
 });

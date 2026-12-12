@@ -1,4 +1,4 @@
-import { applyPillarBackstop } from "./pillars";
+import { applyPillarBackstopWithMap, remapItemIds } from "./pillars";
 import type { Brief, ChecklistEntry, Item, ProfileId } from "./schema";
 import { applyVagueWordGuard } from "./vague";
 
@@ -481,10 +481,24 @@ export function verifyTriageOutput(
   const quoteChecked = verifyQuotes(items, rawText);
   const numberChecked = auditNumbersAndDates(quoteChecked.items, rawText);
   const vagueGuarded = applyVagueWordGuard(numberChecked.items, rawText);
-  const pillarChecked = applyPillarBackstop(vagueGuarded, profileId);
+  const { items: pillarChecked, idMap } = applyPillarBackstopWithMap(
+    vagueGuarded,
+    profileId
+  );
   const itemsWithOffsets = attachQuoteOffsets(pillarChecked, rawText);
-  const tbcBrief = applyTbcDefaulting(brief, itemsWithOffsets);
-  const audited = auditBriefNumbers(tbcBrief, rawText, checklist);
+  const remappedBrief: Brief = {
+    ...brief,
+    fields: brief.fields.map((field) => ({
+      ...field,
+      itemIds: remapItemIds(field.itemIds, idMap),
+    })),
+  };
+  const remappedChecklist = checklist.map((entry) => ({
+    ...entry,
+    itemIds: remapItemIds(entry.itemIds, idMap),
+  }));
+  const tbcBrief = applyTbcDefaulting(remappedBrief, itemsWithOffsets);
+  const audited = auditBriefNumbers(tbcBrief, rawText, remappedChecklist);
   const verifiedBrief: Brief = {
     projectSummary: audited.projectSummary,
     fields: audited.fields,
