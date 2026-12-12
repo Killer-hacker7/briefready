@@ -5,6 +5,7 @@ import {
   callGeminiWithRetryAndFallback,
   DEFAULT_FALLBACK_GEMINI_MODEL,
   GeminiUpstreamError,
+  PER_ATTEMPT_TIMEOUT_MS,
 } from "./gemini";
 
 function okGeminiResponse(payload: unknown): Response {
@@ -24,7 +25,7 @@ function statusResponse(status: number): Response {
 }
 
 describe("callGeminiWithRetryAndFallback", () => {
-  it("retries simulated 503 up to 2 times with ~1s and ~3s delays and succeeds", async () => {
+  it("retries simulated 503 once with 1s delay and succeeds", async () => {
     const calledUrls: string[] = [];
     const sleepCalls: number[] = [];
     let attempt = 0;
@@ -32,7 +33,7 @@ describe("callGeminiWithRetryAndFallback", () => {
     const fakeFetch: typeof fetch = async (input) => {
       calledUrls.push(String(input));
       attempt++;
-      if (attempt <= 2) {
+      if (attempt === 1) {
         return statusResponse(503);
       }
       return okGeminiResponse({ ok: true });
@@ -40,7 +41,7 @@ describe("callGeminiWithRetryAndFallback", () => {
 
     const result = await callGeminiWithRetryAndFallback({
       text: "Need a website",
-      model: "gemini-3.8-flash",
+      model: "gemini-3.5-flash-lite",
       fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
       apiKey: "test-key-not-real",
       retryNudge: false,
@@ -51,13 +52,13 @@ describe("callGeminiWithRetryAndFallback", () => {
       nowFn: () => 1_000_000,
     });
 
-    assert.equal(result.model, "gemini-3.8-flash");
+    assert.equal(result.model, "gemini-3.5-flash-lite");
     assert.deepEqual(result.rawOutput, { ok: true });
-    assert.equal(calledUrls.length, 3);
-    assert.deepEqual(sleepCalls, [1000, 3000]);
+    assert.equal(calledUrls.length, 2);
+    assert.deepEqual(sleepCalls, [1000]);
   });
 
-  it("falls back to gemini-3.1-flash-lite if primary model keeps returning 503", async () => {
+  it("falls back immediately to gemini-3.1-flash-lite after 1 retry if primary model keeps returning 503", async () => {
     const calledModels: string[] = [];
     const sleepCalls: number[] = [];
 
@@ -67,7 +68,7 @@ describe("callGeminiWithRetryAndFallback", () => {
       const model = match ? decodeURIComponent(match[1]) : "unknown";
       calledModels.push(model);
 
-      if (model === "gemini-3.8-flash") {
+      if (model === "gemini-3.5-flash-lite") {
         return statusResponse(503);
       }
       return okGeminiResponse({ fallback: true });
@@ -75,7 +76,7 @@ describe("callGeminiWithRetryAndFallback", () => {
 
     const result = await callGeminiWithRetryAndFallback({
       text: "Need a website",
-      model: "gemini-3.8-flash",
+      model: "gemini-3.5-flash-lite",
       fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
       apiKey: "test-key-not-real",
       retryNudge: false,
@@ -89,12 +90,11 @@ describe("callGeminiWithRetryAndFallback", () => {
     assert.equal(result.model, "gemini-3.1-flash-lite");
     assert.deepEqual(result.rawOutput, { fallback: true });
     assert.deepEqual(calledModels, [
-      "gemini-3.8-flash",
-      "gemini-3.8-flash",
-      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.5-flash-lite",
       "gemini-3.1-flash-lite",
     ]);
-    assert.deepEqual(sleepCalls, [1000, 3000]);
+    assert.deepEqual(sleepCalls, [1000]);
   });
 
   it("returns friendly busy message when both primary and fallback return 503", async () => {
@@ -155,8 +155,52 @@ describe("callGeminiWithRetryAndFallback", () => {
       }
     );
 
-    assert.equal(calls, 4);
-    assert.deepEqual(sleepCalls, [1000, 3000]);
+    assert.equal(calls, 3);
+    assert.deepEqual(sleepCalls, [1000]);
+  });
+
+  it("retries once on timeout (AbortError) and fails over to gemini-3.1-flash-lite; uses 25s per-attempt timeout", async () => {
+    assert.equal(PER_ATTEMPT_TIMEOUT_MS, 25_000);
+
+    const calledModels: string[] = [];
+    const sleepCalls: number[] = [];
+    let sawAbortSignal = false;
+
+    const fakeFetch: typeof fetch = async (input, init) => {
+      sawAbortSignal = init?.signal instanceof AbortSignal;
+      const url = String(input);
+      const match = url.match(/\/models\/([^:]+):generateContent/);
+      const model = match ? decodeURIComponent(match[1]) : "unknown";
+      calledModels.push(model);
+
+      if (model === "gemini-3.5-flash-lite") {
+        throw new DOMException("The operation was aborted.", "AbortError");
+      }
+      return okGeminiResponse({ recovered: true });
+    };
+
+    const result = await callGeminiWithRetryAndFallback({
+      text: "Need a website",
+      model: "gemini-3.5-flash-lite",
+      fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
+      apiKey: "test-key-not-real",
+      retryNudge: false,
+      fetchFn: fakeFetch,
+      sleepFn: async (ms) => {
+        sleepCalls.push(ms);
+      },
+      nowFn: () => 1_000_000,
+    });
+
+    assert.equal(sawAbortSignal, true);
+    assert.equal(result.model, "gemini-3.1-flash-lite");
+    assert.deepEqual(result.rawOutput, { recovered: true });
+    assert.deepEqual(calledModels, [
+      "gemini-3.5-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+    ]);
+    assert.deepEqual(sleepCalls, [1000]);
   });
 
   it("stops retrying when remaining time budget is smaller than retry delay", async () => {

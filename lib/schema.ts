@@ -59,6 +59,8 @@ export const ItemSchema = z.object({
   status: StatusSchema,
   label: z.string(),
   quote: z.string().nullable(),
+  quoteStart: z.number().int().nonnegative().optional(),
+  quoteEnd: z.number().int().nonnegative().optional(),
   value: z.string().nullable(),
   reason: z.string().nullable(),
   source: ItemSourceSchema,

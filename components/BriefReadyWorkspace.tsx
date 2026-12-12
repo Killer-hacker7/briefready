@@ -27,7 +27,10 @@ function mapHttpError(status: number, serverMessage?: string): string {
     return serverMessage || "Please check your request text (1–5,000 characters).";
   }
   if (status === 429) {
-    return "Too many requests right now. Please wait a moment and try again.";
+    return (
+      serverMessage ||
+      "Too many requests, wait 60 seconds"
+    );
   }
   if (status === 504) {
     return "The request took too long and timed out. Please try again.";
@@ -60,10 +63,13 @@ export function BriefReadyWorkspace() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triageHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      abortControllerRef.current?.abort();
     };
   }, []);
 
@@ -84,7 +90,18 @@ export function BriefReadyWorkspace() {
     requestText: string,
     presetLabel: string | null
   ) => {
-    if (!requestText.trim() || isLoading) return;
+    if (!requestText.trim()) return;
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const requestId = ++requestIdRef.current;
+
+    let timedOut = false;
+    const timeoutTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, CLIENT_TIMEOUT_MS);
 
     setIsLoading(true);
     setLoadingPresetLabel(presetLabel);
@@ -100,10 +117,14 @@ export function BriefReadyWorkspace() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: requestText }),
-        signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS),
+        signal: controller.signal,
       });
 
+      if (requestId !== requestIdRef.current) return;
+
       const payload: unknown = await response.json().catch(() => null);
+      if (requestId !== requestIdRef.current) return;
+
       if (!response.ok) {
         const apiMessage =
           payload &&
@@ -132,18 +153,28 @@ export function BriefReadyWorkspace() {
       setEmailDraft(formatEmailDraftForDisplay(parsed.data.emailDraft));
       requestAnimationFrame(() => triageHeadingRef.current?.focus());
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
+      if (err instanceof Error && err.name === "AbortError" && !timedOut) {
+        return;
+      }
       setErrorMessage(
-        err instanceof Error && err.name === "TimeoutError"
+        timedOut || (err instanceof Error && err.name === "TimeoutError")
           ? "The request took too long and timed out. Please try again."
           : "No connection to the server. Check your internet connection and try again."
       );
     } finally {
-      setIsLoading(false);
-      setLoadingPresetLabel(null);
+      clearTimeout(timeoutTimer);
+      if (requestId === requestIdRef.current) {
+        setIsLoading(false);
+        setLoadingPresetLabel(null);
+      }
     }
   };
 
-  const handleAnalyse = () => runAnalysis(inputText, null);
+  const handleAnalyse = () => {
+    if (isLoading) return;
+    void runAnalysis(inputText, null);
+  };
 
   const handleSelectPreset = (preset: SamplePreset) => {
     if (isLoading) return;

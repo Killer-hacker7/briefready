@@ -58,11 +58,12 @@ export const REQUIRED_PILLARS: readonly RequiredPillar[] = [
 ];
 
 function isPillarCovered(pillar: RequiredPillar, items: readonly Item[]): boolean {
-  const verifiedItems = items.filter((item) => item.status === "confirmed");
-
-  return verifiedItems.some((item) => {
+  return items.some((item) => {
     if (pillar.acceptedCategories.includes(item.category)) {
       return true;
+    }
+    if (item.status !== "confirmed") {
+      return false;
     }
     const text = [item.label, item.value ?? "", item.quote ?? ""].join(" ").toLowerCase();
     return pillar.keywords.some((kw) => text.includes(kw));
@@ -102,6 +103,85 @@ export function applyPillarBackstop(items: Item[]): Item[] {
       reason: pillar.reason,
       source: "pillar",
     });
+  }
+
+  return dedupeItemsByCategory(result);
+}
+
+function hasSourceQuote(item: Item): boolean {
+  return Boolean(item.quote && item.quote.trim().length > 0);
+}
+
+function combineReasonText(primary: Item, secondary: Item): string | null {
+  if (primary.status === "confirmed") {
+    return primary.reason;
+  }
+  const primaryText = primary.reason?.trim() ?? "";
+  const secondaryText = secondary.reason?.trim() ?? "";
+  if (!primaryText) return secondaryText || null;
+  if (!secondaryText) return primaryText;
+
+  const primaryLower = primaryText.toLowerCase();
+  const secondaryLower = secondaryText.toLowerCase();
+  if (primaryLower === secondaryLower || primaryLower.includes(secondaryLower)) {
+    return primaryText;
+  }
+  if (secondaryLower.includes(primaryLower)) {
+    return secondaryText;
+  }
+  return `${primaryText} ${secondaryText}`;
+}
+
+function mergeDuplicateItems(existing: Item, incoming: Item): Item {
+  const existingHasQuote = hasSourceQuote(existing);
+  const incomingHasQuote = hasSourceQuote(incoming);
+
+  let winner = existing;
+  let loser = incoming;
+
+  if (existingHasQuote !== incomingHasQuote) {
+    if (incomingHasQuote) {
+      winner = incoming;
+      loser = existing;
+    }
+  } else if (existingHasQuote && incomingHasQuote) {
+    const existingIsBlocker =
+      existing.status === "missing" || existing.status === "unclear";
+    const incomingIsBlocker =
+      incoming.status === "missing" || incoming.status === "unclear";
+    if (existing.status === "confirmed" && incomingIsBlocker) {
+      winner = incoming;
+      loser = existing;
+    } else if (incoming.status === "confirmed" && existingIsBlocker) {
+      winner = existing;
+      loser = incoming;
+    }
+  }
+
+  return {
+    ...winner,
+    reason: combineReasonText(winner, loser),
+  };
+}
+
+/**
+ * Deduplicates triage items by category so at most one card appears per category.
+ * Prefers cards with a source quote; if both have quotes and conflict on status,
+ * prefers Missing/Unclear over Confirmed; combines differing question/reason text.
+ */
+export function dedupeItemsByCategory(items: readonly Item[]): Item[] {
+  const byCategory = new Map<Category, number>();
+  const result: Item[] = [];
+
+  for (const item of items) {
+    const existingIndex = byCategory.get(item.category);
+    if (existingIndex === undefined) {
+      byCategory.set(item.category, result.length);
+      result.push(item);
+      continue;
+    }
+
+    result[existingIndex] = mergeDuplicateItems(result[existingIndex], item);
   }
 
   return result;

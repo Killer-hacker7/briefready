@@ -146,8 +146,269 @@ export function applyTbcDefaulting(brief: Brief, items: Item[]): Brief {
 }
 
 /**
+ * Audits every number in each brief field against the numbers in rawText
+ * (treating comma-formatted numbers like 4,500 and 4500 as equal).
+ * Any field containing a number not present in rawText is set to "TBC".
+ */
+export function auditBriefNumbers(brief: Brief, rawText: string): Brief {
+  const rawNumbers = new Set(extractNumericTokens(normalizeText(rawText)));
+
+  return {
+    ...brief,
+    fields: brief.fields.map((field) => {
+      const fieldNumbers = extractNumericTokens(normalizeText(field.value));
+      const hasInventedNumber = fieldNumbers.some((num) => !rawNumbers.has(num));
+      if (hasInventedNumber) {
+        return {
+          ...field,
+          value: "TBC",
+        };
+      }
+      return field;
+    }),
+  };
+}
+
+interface OffsetRange {
+  start: number;
+  end: number;
+}
+
+interface IndexedText {
+  normalized: string;
+  rawStarts: number[];
+  rawEnds: number[];
+}
+
+function buildIndexedText(text: string, stripPunctuation: boolean): IndexedText {
+  const chars: string[] = [];
+  const rawStarts: number[] = [];
+  const rawEnds: number[] = [];
+  let lastWasSpace = true;
+
+  for (let i = 0; i < text.length; ) {
+    const codePoint = text.codePointAt(i);
+    if (codePoint === undefined) break;
+    const ch = String.fromCodePoint(codePoint);
+    const step = ch.length;
+
+    if (/\s/.test(ch)) {
+      if (!lastWasSpace) {
+        chars.push(" ");
+        rawStarts.push(i);
+        rawEnds.push(i + step);
+        lastWasSpace = true;
+      }
+      i += step;
+      continue;
+    }
+
+    if (stripPunctuation && !/[\p{L}\p{N}]/u.test(ch)) {
+      i += step;
+      continue;
+    }
+
+    const lower = ch.toLowerCase();
+    for (let j = 0; j < lower.length; j++) {
+      chars.push(lower[j]);
+      rawStarts.push(i);
+      rawEnds.push(i + step);
+    }
+    lastWasSpace = false;
+    i += step;
+  }
+
+  while (chars.length > 0 && chars[chars.length - 1] === " ") {
+    chars.pop();
+    rawStarts.pop();
+    rawEnds.pop();
+  }
+
+  return {
+    normalized: chars.join(""),
+    rawStarts,
+    rawEnds,
+  };
+}
+
+function overlapsUsed(candidate: OffsetRange, used: readonly OffsetRange[]): boolean {
+  return used.some((u) => candidate.start < u.end && candidate.end > u.start);
+}
+
+function findUnusedInIndexed(
+  indexed: IndexedText,
+  needle: string,
+  used: readonly OffsetRange[]
+): OffsetRange | null {
+  if (!needle) return null;
+  let searchFrom = 0;
+  while (searchFrom <= indexed.normalized.length - needle.length) {
+    const idx = indexed.normalized.indexOf(needle, searchFrom);
+    if (idx === -1) return null;
+    const rawStart = indexed.rawStarts[idx];
+    const rawEnd = indexed.rawEnds[idx + needle.length - 1];
+    const candidate = { start: rawStart, end: rawEnd };
+    if (!overlapsUsed(candidate, used)) {
+      return candidate;
+    }
+    searchFrom = idx + 1;
+  }
+  return null;
+}
+
+function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
+
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  let curr = new Array<number>(b.length + 1);
+
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(
+        prev[j] + 1,
+        curr[j - 1] + 1,
+        prev[j - 1] + cost
+      );
+    }
+    [prev, curr] = [curr, prev];
+  }
+
+  return prev[b.length];
+}
+
+function findFuzzyMatch(
+  indexed: IndexedText,
+  normQuote: string,
+  used: readonly OffsetRange[]
+): OffsetRange | null {
+  if (normQuote.length < 6 || indexed.normalized.length === 0) return null;
+
+  const wordStarts: number[] = [0];
+  for (let i = 1; i < indexed.normalized.length; i++) {
+    if (indexed.normalized[i - 1] === " " && indexed.normalized[i] !== " ") {
+      wordStarts.push(i);
+    }
+  }
+
+  const minLen = Math.max(4, Math.floor(normQuote.length * 0.75));
+  const maxLen = Math.ceil(normQuote.length * 1.25);
+
+  let bestRange: OffsetRange | null = null;
+  let bestScore = 0;
+
+  for (const startIdx of wordStarts) {
+    if (startIdx + minLen > indexed.normalized.length) break;
+    const windowEndLimit = Math.min(indexed.normalized.length, startIdx + maxLen);
+
+    for (let endIdx = startIdx + minLen; endIdx <= windowEndLimit; endIdx++) {
+      const isAtWordEnd =
+        endIdx === indexed.normalized.length || indexed.normalized[endIdx] === " ";
+      if (!isAtWordEnd) continue;
+
+      const candidate: OffsetRange = {
+        start: indexed.rawStarts[startIdx],
+        end: indexed.rawEnds[endIdx - 1],
+      };
+      if (overlapsUsed(candidate, used)) continue;
+
+      const slice = indexed.normalized.slice(startIdx, endIdx);
+      const dist = levenshteinDistance(normQuote, slice);
+      const maxDim = Math.max(normQuote.length, slice.length);
+      const similarity = 1 - dist / maxDim;
+
+      if (similarity >= 0.8 && similarity > bestScore) {
+        bestScore = similarity;
+        bestRange = candidate;
+      }
+    }
+  }
+
+  return bestRange;
+}
+
+function findQuoteOffsets(
+  rawText: string,
+  quote: string,
+  used: readonly OffsetRange[],
+  indexedNormalized: IndexedText,
+  indexedAlphaNum: IndexedText
+): OffsetRange | null {
+  // 1. Exact match (first unused occurrence)
+  let searchFrom = 0;
+  while (searchFrom <= rawText.length - quote.length) {
+    const idx = rawText.indexOf(quote, searchFrom);
+    if (idx === -1) break;
+    const candidate = { start: idx, end: idx + quote.length };
+    if (!overlapsUsed(candidate, used)) {
+      return candidate;
+    }
+    searchFrom = idx + 1;
+  }
+
+  // 2. Case/whitespace-insensitive match
+  const normQuote = buildIndexedText(quote, false).normalized;
+  const ciMatch = findUnusedInIndexed(indexedNormalized, normQuote, used);
+  if (ciMatch) return ciMatch;
+
+  // 3. Fuzzy match: punctuation-stripped exact match, then similarity window
+  const alphaNumQuote = buildIndexedText(quote, true).normalized;
+  const strippedMatch = findUnusedInIndexed(indexedAlphaNum, alphaNumQuote, used);
+  if (strippedMatch) return strippedMatch;
+
+  return findFuzzyMatch(indexedNormalized, normQuote, used);
+}
+
+/**
+ * Resolves character offsets (quoteStart, quoteEnd) in rawText for each item's quote.
+ * Chooses the first unused occurrence when a quote appears multiple times.
+ * Leaves quoteStart and quoteEnd undefined if no match is found.
+ */
+export function attachQuoteOffsets(items: readonly Item[], rawText: string): Item[] {
+  const indexedNormalized = buildIndexedText(rawText, false);
+  const indexedAlphaNum = buildIndexedText(rawText, true);
+  const usedRanges: OffsetRange[] = [];
+
+  return items.map((item) => {
+    const quote = item.quote?.trim();
+    if (!quote) {
+      const rest = { ...item };
+      delete rest.quoteStart;
+      delete rest.quoteEnd;
+      return rest;
+    }
+
+    const match = findQuoteOffsets(
+      rawText,
+      quote,
+      usedRanges,
+      indexedNormalized,
+      indexedAlphaNum
+    );
+
+    if (!match) {
+      const rest = { ...item };
+      delete rest.quoteStart;
+      delete rest.quoteEnd;
+      return rest;
+    }
+
+    usedRanges.push(match);
+    return {
+      ...item,
+      quoteStart: match.start,
+      quoteEnd: match.end,
+    };
+  });
+}
+
+/**
  * Runs trust pipeline steps 3 (quote check), 4 (numeric/date audit),
- * 5 (vague-word guard), 6 (pillar backstop), and 7 (TBC defaulting).
+ * 5 (vague-word guard), 6 (pillar backstop), quote offset resolution,
+ * and 7 (TBC defaulting + brief number audit).
  */
 export function verifyTriageOutput(
   rawText: string,
@@ -158,10 +419,12 @@ export function verifyTriageOutput(
   const numberChecked = auditNumbersAndDates(quoteChecked.items, rawText);
   const vagueGuarded = applyVagueWordGuard(numberChecked.items, rawText);
   const pillarChecked = applyPillarBackstop(vagueGuarded);
-  const verifiedBrief = applyTbcDefaulting(brief, pillarChecked);
+  const itemsWithOffsets = attachQuoteOffsets(pillarChecked, rawText);
+  const tbcBrief = applyTbcDefaulting(brief, itemsWithOffsets);
+  const verifiedBrief = auditBriefNumbers(tbcBrief, rawText);
 
   return {
-    items: pillarChecked,
+    items: itemsWithOffsets,
     brief: verifiedBrief,
     demoted: quoteChecked.demoted + numberChecked.demoted,
     dropped: quoteChecked.dropped,
