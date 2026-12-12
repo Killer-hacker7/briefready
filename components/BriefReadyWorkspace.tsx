@@ -10,6 +10,8 @@ import {
   type Brief,
   type ChecklistEntry,
   type ChecklistOwner,
+  type Group,
+  type Status,
   type TriageResponse,
 } from "@/lib/schema";
 import {
@@ -69,11 +71,42 @@ export function BriefReadyWorkspace() {
   const [emailDraft, setEmailDraft] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [confirmingNewBrief, setConfirmingNewBrief] = useState(false);
+  const [selectedStatuses, setSelectedStatuses] = useState<Status[]>([]);
+  const [selectedGroups, setSelectedGroups] = useState<Group[]>([]);
+  const [activeItemId, setActiveItemId] = useState<string | null>(null);
+  const [flashedItemId, setFlashedItemId] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triageHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
   const hasHydratedRef = useRef(false);
+
+  const triggerFlash = (itemId: string) => {
+    setActiveItemId(itemId);
+    setFlashedItemId(itemId);
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = setTimeout(() => {
+      setFlashedItemId(null);
+    }, 1400);
+  };
+
+  const handleToggleStatus = (status: Status) => {
+    setSelectedStatuses((prev) =>
+      prev.includes(status) ? prev.filter((s) => s !== status) : [...prev, status]
+    );
+  };
+
+  const handleToggleGroup = (group: Group) => {
+    setSelectedGroups((prev) =>
+      prev.includes(group) ? prev.filter((g) => g !== group) : [...prev, group]
+    );
+  };
+
+  const handleClearFilters = () => {
+    setSelectedStatuses([]);
+    setSelectedGroups([]);
+  };
 
   const showToast = (message: string) => {
     setToastMessage(message);
@@ -103,6 +136,8 @@ export function BriefReadyWorkspace() {
         setBrief(saved.brief);
         setChecklist(saved.checklist);
         setEmailDraft(saved.emailDraft);
+        setSelectedStatuses(saved.activeFilters?.statuses ?? []);
+        setSelectedGroups(saved.activeFilters?.groups ?? []);
       }
       hasHydratedRef.current = true;
     }, 0);
@@ -110,6 +145,7 @@ export function BriefReadyWorkspace() {
     return () => {
       clearTimeout(restoreTimer);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
       abortControllerRef.current?.abort();
     };
   }, []);
@@ -125,6 +161,10 @@ export function BriefReadyWorkspace() {
         brief,
         checklist,
         emailDraft,
+        activeFilters: {
+          statuses: selectedStatuses,
+          groups: selectedGroups,
+        },
       });
       if (!saveResult.ok && saveResult.quotaExceeded) {
         showToast("Couldn't save locally");
@@ -132,7 +172,16 @@ export function BriefReadyWorkspace() {
     }, AUTOSAVE_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [inputText, analysedText, result, brief, checklist, emailDraft]);
+  }, [
+    inputText,
+    analysedText,
+    result,
+    brief,
+    checklist,
+    emailDraft,
+    selectedStatuses,
+    selectedGroups,
+  ]);
 
   const handleStartNewBrief = () => {
     abortControllerRef.current?.abort();
@@ -144,6 +193,10 @@ export function BriefReadyWorkspace() {
     setEmailDraft("");
     setErrorMessage(null);
     setConfirmingNewBrief(false);
+    setSelectedStatuses([]);
+    setSelectedGroups([]);
+    setActiveItemId(null);
+    setFlashedItemId(null);
     clearWorkspaceState();
     showToast("Started a new brief");
   };
@@ -178,6 +231,10 @@ export function BriefReadyWorkspace() {
     setBrief(null);
     setChecklist([]);
     setEmailDraft("");
+    setSelectedStatuses([]);
+    setSelectedGroups([]);
+    setActiveItemId(null);
+    setFlashedItemId(null);
 
     try {
       const response = await fetch("/api/triage", {
@@ -346,6 +403,11 @@ export function BriefReadyWorkspace() {
             onAnalyse={handleAnalyse}
             onUseSample={handleUseSample}
             isLoading={isLoading}
+            items={result?.items}
+            isStale={isStale}
+            activeItemId={activeItemId}
+            onHoverItem={setActiveItemId}
+            onSelectHighlight={triggerFlash}
           />
         </div>
 
@@ -356,6 +418,15 @@ export function BriefReadyWorkspace() {
             loadingLabel={loadingPresetLabel}
             isStale={isStale}
             headingRef={triageHeadingRef}
+            selectedStatuses={selectedStatuses}
+            selectedGroups={selectedGroups}
+            onToggleStatus={handleToggleStatus}
+            onToggleGroup={handleToggleGroup}
+            onClearFilters={handleClearFilters}
+            activeItemId={activeItemId}
+            flashedItemId={flashedItemId}
+            onHoverItem={setActiveItemId}
+            onSelectItem={triggerFlash}
           />
 
           {result && brief && (
@@ -373,6 +444,10 @@ export function BriefReadyWorkspace() {
               onUpdateEmail={setEmailDraft}
               onCopied={(label) => showToast(`${label} copied to clipboard`)}
               onCopyFailed={() => showToast("Could not copy to clipboard")}
+              activeItemId={activeItemId}
+              flashedItemId={flashedItemId}
+              onHoverItem={setActiveItemId}
+              onSelectItem={triggerFlash}
             />
           )}
         </div>

@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MAX_INPUT_CHARS, MIN_INPUT_CHARS } from "@/lib/constants";
+import type { Item, Status } from "@/lib/schema";
 
 interface InputPaneProps {
   value: string;
@@ -9,6 +11,80 @@ interface InputPaneProps {
   onAnalyse: () => void;
   onUseSample: () => void;
   isLoading: boolean;
+  items?: readonly Item[];
+  isStale?: boolean;
+  activeItemId?: string | null;
+  onHoverItem?: (itemId: string | null) => void;
+  onSelectHighlight?: (itemId: string) => void;
+}
+
+type TextSegment =
+  | { kind: "plain"; text: string; key: string }
+  | { kind: "highlight"; text: string; item: Item; key: string };
+
+function buildHighlightSegments(text: string, items: readonly Item[]): TextSegment[] {
+  const ranges = items
+    .filter(
+      (item): item is Item & { quoteStart: number; quoteEnd: number } =>
+        typeof item.quoteStart === "number" &&
+        typeof item.quoteEnd === "number" &&
+        item.quoteStart >= 0 &&
+        item.quoteEnd > item.quoteStart &&
+        item.quoteEnd <= text.length
+    )
+    .sort((a, b) => a.quoteStart - b.quoteStart || a.quoteEnd - b.quoteEnd);
+
+  if (ranges.length === 0) {
+    return [{ kind: "plain", text, key: "plain-0" }];
+  }
+
+  const segments: TextSegment[] = [];
+  let cursor = 0;
+
+  for (const item of ranges) {
+    const start = Math.max(item.quoteStart, cursor);
+    if (start >= item.quoteEnd) {
+      continue;
+    }
+    if (start > cursor) {
+      segments.push({
+        kind: "plain",
+        text: text.slice(cursor, start),
+        key: `plain-${cursor}-${start}`,
+      });
+    }
+    segments.push({
+      kind: "highlight",
+      text: text.slice(start, item.quoteEnd),
+      item,
+      key: `hl-${item.id}-${start}-${item.quoteEnd}`,
+    });
+    cursor = item.quoteEnd;
+  }
+
+  if (cursor < text.length) {
+    segments.push({
+      kind: "plain",
+      text: text.slice(cursor),
+      key: `plain-${cursor}-end`,
+    });
+  }
+
+  return segments;
+}
+
+function highlightClasses(status: Status, isActive: boolean): string {
+  const activeRing = isActive
+    ? "ring-2 ring-[var(--accent)] ring-offset-1 shadow-sm"
+    : "hover:brightness-95";
+  switch (status) {
+    case "confirmed":
+      return `bg-[var(--confirmed-bg)] text-[var(--confirmed)] border-b-2 border-[var(--confirmed)] ${activeRing}`;
+    case "unclear":
+      return `bg-[var(--unclear-bg)] text-[var(--unclear)] border-b-2 border-[var(--unclear)] ${activeRing}`;
+    case "missing":
+      return `bg-[var(--missing-bg)] text-[var(--missing)] border-b-2 border-[var(--missing)] ${activeRing}`;
+  }
 }
 
 const SHORT_INPUT_THRESHOLD = 40;
@@ -23,12 +99,49 @@ export function InputPane({
   onAnalyse,
   onUseSample,
   isLoading,
+  items = [],
+  isStale = false,
+  activeItemId = null,
+  onHoverItem,
+  onSelectHighlight,
 }: InputPaneProps) {
+  const [editingItems, setEditingItems] = useState<readonly Item[] | null>(null);
+  const highlightRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const isEditing = editingItems === items;
   const charCount = value.length;
   const trimmedLength = value.trim().length;
   const isAtLimit = charCount >= MAX_INPUT_CHARS;
   const isEmpty = trimmedLength < MIN_INPUT_CHARS;
   const isShort = !isEmpty && trimmedLength < SHORT_INPUT_THRESHOLD;
+
+  const hasHighlights = useMemo(
+    () =>
+      !isStale &&
+      items.some(
+        (item) =>
+          typeof item.quoteStart === "number" &&
+          typeof item.quoteEnd === "number" &&
+          item.quoteEnd > item.quoteStart &&
+          item.quoteEnd <= value.length
+      ),
+    [items, isStale, value.length]
+  );
+
+  const showHighlightView = hasHighlights && !isEditing && !isLoading;
+
+  useEffect(() => {
+    if (!activeItemId || !showHighlightView) return;
+    const el = highlightRefs.current[activeItemId];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [activeItemId, showHighlightView]);
+
+  const segments = useMemo(
+    () => (showHighlightView ? buildHighlightSegments(value, items) : []),
+    [showHighlightView, value, items]
+  );
 
   const handleChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     const nextValue = event.target.value.slice(0, MAX_INPUT_CHARS);
@@ -49,6 +162,15 @@ export function InputPane({
           Client Request
         </label>
         <div className="flex items-center gap-2">
+          {hasHighlights && !isLoading && (
+            <button
+              type="button"
+              onClick={() => setEditingItems(isEditing ? null : items)}
+              className="inline-flex min-h-12 items-center rounded-[8px] px-3 text-sm font-medium text-[var(--accent)] transition-colors hover:bg-[var(--bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              {isEditing ? "Show highlights" : "Edit text"}
+            </button>
+          )}
           <button
             type="button"
             onClick={onUseSample}
@@ -72,17 +194,57 @@ export function InputPane({
         </div>
       </div>
 
-      <textarea
-        id="client-request-input"
-        value={value}
-        onChange={handleChange}
-        maxLength={MAX_INPUT_CHARS}
-        rows={10}
-        disabled={isLoading}
-        placeholder="Paste a client email, WhatsApp message, Slack thread, or marketplace DM..."
-        aria-describedby="input-limit-hint"
-        className="w-full resize-y rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-3 text-base leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 md:text-sm"
-      />
+      {showHighlightView ? (
+        <div
+          aria-label="Analysed client request with highlighted quotes"
+          className="max-h-80 w-full overflow-y-auto whitespace-pre-wrap break-words rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-3 text-base leading-relaxed text-[var(--text)] md:text-sm"
+        >
+          {segments.map((seg) =>
+            seg.kind === "plain" ? (
+              <span key={seg.key}>{seg.text}</span>
+            ) : (
+              <button
+                key={seg.key}
+                ref={(el) => {
+                  highlightRefs.current[seg.item.id] = el;
+                }}
+                type="button"
+                data-quote-item-id={seg.item.id}
+                onMouseEnter={() => onHoverItem?.(seg.item.id)}
+                onMouseLeave={() => onHoverItem?.(null)}
+                onFocus={() => onHoverItem?.(seg.item.id)}
+                onBlur={() => onHoverItem?.(null)}
+                onClick={() => onSelectHighlight?.(seg.item.id)}
+                title={`${seg.item.label} (${seg.item.status}) — click to jump to item`}
+                className={`inline cursor-pointer rounded-[4px] px-1 py-0.5 text-left font-inherit transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${highlightClasses(
+                  seg.item.status,
+                  activeItemId === seg.item.id
+                )}`}
+              >
+                {seg.text}
+              </button>
+            )
+          )}
+        </div>
+      ) : (
+        <textarea
+          id="client-request-input"
+          value={value}
+          onChange={handleChange}
+          maxLength={MAX_INPUT_CHARS}
+          rows={10}
+          disabled={isLoading}
+          placeholder="Paste a client email, WhatsApp message, Slack thread, or marketplace DM..."
+          aria-describedby="input-limit-hint"
+          className="w-full resize-y rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-3 text-base leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 md:text-sm"
+        />
+      )}
+
+      {isStale && items.length > 0 && !isLoading && (
+        <p className="text-xs font-medium text-[var(--unclear)]">
+          Highlights cleared — text edited since last analysis.
+        </p>
+      )}
 
       <div id="input-limit-hint" className="min-h-5 text-sm">
         {isAtLimit ? (
