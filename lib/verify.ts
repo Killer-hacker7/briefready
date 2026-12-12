@@ -159,17 +159,45 @@ export interface UnitNumberToken {
 }
 
 const UNIT_NUMBER_RE =
-  /(?:(?<prefixCurrency>[$₹€£]|\b(?:usd|inr)\b)\s*)?(?<digits>\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)(?<mult>[kKmM](?![a-zA-Z]))?(?:(?<suffixPercent>%)|(?:\s*|-)(?<suffixWord>pages?|days?|weeks?|months?)\b|\s*(?<suffixCurrency>usd|inr)\b)?/gi;
+  /(?:([$₹€£]|\b(?:usd|inr)\b)\s*)?(\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)([kKmM](?![a-zA-Z]))?(?:(%)|(?:\s*|-)(pages?|days?|weeks?|months?)\b|\s*(usd|inr)\b)?/gi;
 
-function resolveUnit(groups: Record<string, string | undefined>): NumberUnit {
-  if (groups.prefixCurrency || groups.suffixCurrency) return "currency";
-  if (groups.suffixPercent) return "percent";
-  if (groups.suffixWord) {
-    const word = groups.suffixWord.toLowerCase();
+function resolveUnit(
+  prefixCurrency?: string,
+  suffixPercent?: string,
+  suffixWord?: string,
+  suffixCurrency?: string
+): NumberUnit {
+  if (prefixCurrency || suffixCurrency) return "currency";
+  if (suffixPercent) return "percent";
+  if (suffixWord) {
+    const word = suffixWord.toLowerCase();
     if (word.startsWith("page")) return "page";
     return "duration";
   }
   return "none";
+}
+
+function parseUnitToken(
+  raw: string,
+  prefixCurrency?: string,
+  digits?: string,
+  mult?: string,
+  suffixPercent?: string,
+  suffixWord?: string,
+  suffixCurrency?: string
+): UnitNumberToken | null {
+  if (!digits) return null;
+  const base = Number(digits.replace(/,/g, ""));
+  if (!Number.isFinite(base)) return null;
+
+  const multLower = mult?.toLowerCase();
+  const multiplier = multLower === "k" ? 1_000 : multLower === "m" ? 1_000_000 : 1;
+
+  return {
+    raw,
+    value: base * multiplier,
+    unit: resolveUnit(prefixCurrency, suffixPercent, suffixWord, suffixCurrency),
+  };
 }
 
 export function extractUnitNumberTokens(text: string): UnitNumberToken[] {
@@ -178,20 +206,18 @@ export function extractUnitNumberTokens(text: string): UnitNumberToken[] {
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(text)) !== null) {
-    const groups = match.groups ?? {};
-    const digits = groups.digits;
-    if (!digits) continue;
-    const base = Number(digits.replace(/,/g, ""));
-    if (!Number.isFinite(base)) continue;
-
-    const mult = groups.mult?.toLowerCase();
-    const multiplier = mult === "k" ? 1_000 : mult === "m" ? 1_000_000 : 1;
-
-    tokens.push({
-      raw: match[0],
-      value: base * multiplier,
-      unit: resolveUnit(groups),
-    });
+    const token = parseUnitToken(
+      match[0],
+      match[1],
+      match[2],
+      match[3],
+      match[4],
+      match[5],
+      match[6]
+    );
+    if (token) {
+      tokens.push(token);
+    }
   }
 
   return tokens;
@@ -237,21 +263,30 @@ export function sanitizeUnverifiedText(
   });
 
   const unitRegex = new RegExp(UNIT_NUMBER_RE.source, "gi");
-  sanitized = sanitized.replace(unitRegex, (fullMatch, ...args) => {
-    const groups = args[args.length - 1] as Record<string, string | undefined>;
-    const digits = groups?.digits;
-    if (!digits) return fullMatch;
-    const base = Number(digits.replace(/,/g, ""));
-    if (!Number.isFinite(base)) return fullMatch;
-    const mult = groups.mult?.toLowerCase();
-    const multiplier = mult === "k" ? 1_000 : mult === "m" ? 1_000_000 : 1;
-    const token: UnitNumberToken = {
-      raw: fullMatch,
-      value: base * multiplier,
-      unit: resolveUnit(groups),
-    };
-    return isUnitTokenSupported(token, sourceTokens) ? fullMatch : "TBC";
-  });
+  sanitized = sanitized.replace(
+    unitRegex,
+    (
+      fullMatch,
+      prefixCurrency: string | undefined,
+      digits: string | undefined,
+      mult: string | undefined,
+      suffixPercent: string | undefined,
+      suffixWord: string | undefined,
+      suffixCurrency: string | undefined
+    ) => {
+      const token = parseUnitToken(
+        fullMatch,
+        prefixCurrency,
+        digits,
+        mult,
+        suffixPercent,
+        suffixWord,
+        suffixCurrency
+      );
+      if (!token) return fullMatch;
+      return isUnitTokenSupported(token, sourceTokens) ? fullMatch : "TBC";
+    }
+  );
 
   sanitized = sanitized.replace(/\s+/g, " ").trim();
   return sanitized || fallback;
