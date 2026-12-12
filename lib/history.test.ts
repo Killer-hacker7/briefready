@@ -111,6 +111,17 @@ describe("per-field undo/redo history (lib/history.ts)", () => {
     assert.equal(state.undoStack.length, 3);
   });
 
+  it("ignores identical before/after values and cancels grouped no-op round trips", () => {
+    let state = createHistoryState<string>();
+    state = pushPatch(state, { field: "field:budget", before: "TBC", after: "TBC" }, 1000);
+    assert.equal(state.undoStack.length, 0);
+
+    // Rapidly changing "TBC" -> "" -> "TBC" within 500ms leaves no history entry
+    state = pushPatch(state, { field: "field:budget", before: "TBC", after: "" }, 1000);
+    state = pushPatch(state, { field: "field:budget", before: "", after: "TBC" }, 1200);
+    assert.equal(state.undoStack.length, 0);
+  });
+
   it("handles Ctrl+Y, Cmd+Shift+Z, and Ctrl/Cmd+Z only when focus is inside the editor/header scope", () => {
     assert.equal(
       getUndoRedoShortcutAction(
@@ -133,6 +144,7 @@ describe("per-field undo/redo history (lib/history.ts)", () => {
       ),
       "undo"
     );
+    // Outside editor scope -> ignored
     assert.equal(
       getUndoRedoShortcutAction(
         { key: "y", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },

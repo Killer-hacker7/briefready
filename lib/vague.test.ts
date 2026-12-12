@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Item } from "./schema";
+import type { Brief, Item } from "./schema";
 import { applyVagueWordGuard } from "./vague";
+import { verifyTriageOutput } from "./verify";
 
 describe("applyVagueWordGuard (step 5)", () => {
   it("flags 'modern' and 'ASAP': downgrades confirmed items and adds lexicon items when uncovered", () => {
@@ -64,5 +65,45 @@ describe("applyVagueWordGuard (step 5)", () => {
       .filter((i) => i.source === "lexicon")
       .map((i) => i.quote?.toLowerCase());
     assert.deepEqual(addedQuotes.sort(), ["simple", "soon"]);
+  });
+
+  it("keeps concrete facts confirmed in 'modern 5-page Shopify site' and adds a separate Unclear item for 'modern'", () => {
+    const rawText = "We need a modern 5-page Shopify site.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "deliverables",
+        status: "confirmed",
+        label: "Storefront",
+        quote: "modern 5-page Shopify site",
+        value: "5-page Shopify site",
+        reason: null,
+        source: "llm",
+      },
+    ];
+    const brief: Brief = {
+      projectSummary: "5-page Shopify site.",
+      fields: [
+        {
+          key: "deliverables",
+          label: "Deliverables",
+          value: "5-page Shopify site",
+          itemIds: ["i1"],
+        },
+      ],
+    };
+
+    const verified = verifyTriageOutput(rawText, items, brief);
+    const deliverables = verified.items.find((i) => i.id === "i1");
+    assert.ok(deliverables);
+    assert.equal(deliverables.status, "confirmed");
+    assert.equal(deliverables.value, "5-page Shopify site");
+    assert.equal(verified.brief.fields[0].value, "5-page Shopify site");
+
+    const vagueDesign = verified.items.find(
+      (i) => i.status === "unclear" && i.quote?.toLowerCase() === "modern"
+    );
+    assert.ok(vagueDesign);
+    assert.equal(vagueDesign.source, "lexicon");
   });
 });

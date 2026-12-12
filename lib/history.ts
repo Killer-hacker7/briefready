@@ -42,12 +42,16 @@ export function pushPatch<T>(
     top.field === patch.field &&
     now - top.timestamp <= HISTORY_GROUP_WINDOW_MS
   ) {
-    nextUndo[nextUndo.length - 1] = {
-      field: top.field,
-      before: top.before,
-      after: patch.after,
-      timestamp: now,
-    };
+    if (Object.is(top.before, patch.after)) {
+      nextUndo.pop();
+    } else {
+      nextUndo[nextUndo.length - 1] = {
+        field: top.field,
+        before: top.before,
+        after: patch.after,
+        timestamp: now,
+      };
+    }
   } else {
     nextUndo.push({
       field: patch.field,

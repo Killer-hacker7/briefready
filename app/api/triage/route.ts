@@ -4,6 +4,7 @@ import {
   callGeminiWithRetryAndFallback,
   DEFAULT_FALLBACK_GEMINI_MODEL,
   GeminiUpstreamError,
+  MAX_UPSTREAM_CALLS_PER_REQUEST,
   TOTAL_TRIAGE_BUDGET_MS,
   type GeminiErrorCode,
 } from "@/lib/gemini";
@@ -101,8 +102,17 @@ export async function POST(req: Request) {
   const { text, profile } = parsedRequest.data;
   const startedAt = Date.now();
   const deadline = startedAt + TOTAL_TRIAGE_BUDGET_MS;
+  let remainingCalls = MAX_UPSTREAM_CALLS_PER_REQUEST;
 
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (remainingCalls <= 0) {
+      return errorResponse(
+        502,
+        "MODEL_ERROR",
+        "AI output did not match the expected triage schema. Please try again."
+      );
+    }
+
     const remainingBudgetMs = deadline - Date.now();
     if (remainingBudgetMs <= 0) {
       return errorResponse(
@@ -114,15 +124,18 @@ export async function POST(req: Request) {
 
     const retryNudge = attempt === 1;
     try {
-      const { rawOutput, model: usedModel } = await callGeminiWithRetryAndFallback({
-        text,
-        profile,
-        model,
-        fallbackModel,
-        apiKey,
-        retryNudge,
-        totalBudgetMs: remainingBudgetMs,
-      });
+      const { rawOutput, model: usedModel, callsMade } =
+        await callGeminiWithRetryAndFallback({
+          text,
+          profile,
+          model,
+          fallbackModel,
+          apiKey,
+          retryNudge,
+          totalBudgetMs: remainingBudgetMs,
+          maxCalls: remainingCalls,
+        });
+      remainingCalls -= callsMade;
 
       const candidate = {
         ...(typeof rawOutput === "object" && rawOutput !== null ? rawOutput : {}),

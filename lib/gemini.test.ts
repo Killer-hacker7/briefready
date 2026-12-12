@@ -5,7 +5,9 @@ import {
   callGeminiWithRetryAndFallback,
   DEFAULT_FALLBACK_GEMINI_MODEL,
   GeminiUpstreamError,
+  MAX_UPSTREAM_CALLS_PER_REQUEST,
   PER_ATTEMPT_TIMEOUT_MS,
+  TOTAL_TRIAGE_BUDGET_MS,
 } from "./gemini";
 
 function okGeminiResponse(payload: unknown): Response {
@@ -297,5 +299,40 @@ describe("callGeminiWithRetryAndFallback", () => {
     );
 
     assert.equal(calls, 0);
+  });
+
+  it("caps upstream calls at 3 across shared schema-retry budget and enforces 40s total deadline", async () => {
+    assert.equal(MAX_UPSTREAM_CALLS_PER_REQUEST, 3);
+    assert.equal(TOTAL_TRIAGE_BUDGET_MS, 40_000);
+
+    let totalCalls = 0;
+    let remainingCalls = MAX_UPSTREAM_CALLS_PER_REQUEST;
+
+    const fakeFetch: typeof fetch = async () => {
+      totalCalls++;
+      if (totalCalls === 1) {
+        return statusResponse(503);
+      }
+      return okGeminiResponse({ invalid: true });
+    };
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (remainingCalls <= 0) break;
+      const res = await callGeminiWithRetryAndFallback({
+        text: "Need a website",
+        model: "gemini-3.5-flash-lite",
+        fallbackModel: DEFAULT_FALLBACK_GEMINI_MODEL,
+        apiKey: "test-key",
+        retryNudge: attempt === 1,
+        maxCalls: remainingCalls,
+        fetchFn: fakeFetch,
+        sleepFn: async () => {},
+        nowFn: () => 1_000_000,
+      });
+      remainingCalls -= res.callsMade;
+    }
+
+    assert.equal(totalCalls, 3);
+    assert.equal(remainingCalls, 0);
   });
 });
