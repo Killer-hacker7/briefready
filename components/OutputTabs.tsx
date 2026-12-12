@@ -33,6 +33,10 @@ interface OutputTabsProps {
   onUpdateEmail: (nextDraft: string) => void;
   onCopied: (label: string) => void;
   onCopyFailed: () => void;
+  activeItemId?: string | null;
+  flashedItemId?: string | null;
+  onHoverItem?: (itemId: string | null) => void;
+  onSelectItem?: (itemId: string) => void;
 }
 
 /**
@@ -53,6 +57,10 @@ export function OutputTabs({
   onUpdateEmail,
   onCopied,
   onCopyFailed,
+  activeItemId = null,
+  flashedItemId = null,
+  onHoverItem,
+  onSelectItem,
 }: OutputTabsProps) {
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
   const [indicator, setIndicator] = useState({ left: 0, width: 0 });
@@ -168,6 +176,10 @@ export function OutputTabs({
             onToggle={onToggleChecklist}
             onAdd={onAddChecklist}
             onRemove={onRemoveChecklist}
+            activeItemId={activeItemId}
+            flashedItemId={flashedItemId}
+            onHoverItem={onHoverItem}
+            onSelectItem={onSelectItem}
           />
         ) : (
           <QuestionsEmail

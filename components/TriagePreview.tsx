@@ -1,6 +1,13 @@
 "use client";
 
-import type { TriageResponse } from "@/lib/schema";
+import { useEffect, useRef } from "react";
+import {
+  CATEGORY_TO_GROUP,
+  type Group,
+  type Status,
+  type TriageResponse,
+} from "@/lib/schema";
+import { FilterBar } from "./FilterBar";
 import { ConfirmedIcon, MissingIcon, UnclearIcon } from "./Icons";
 import { StatusBadge } from "./StatusBadge";
 
@@ -10,6 +17,15 @@ interface TriagePreviewProps {
   loadingLabel?: string | null;
   isStale?: boolean;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
+  selectedStatuses?: readonly Status[];
+  selectedGroups?: readonly Group[];
+  onToggleStatus?: (status: Status) => void;
+  onToggleGroup?: (group: Group) => void;
+  onClearFilters?: () => void;
+  activeItemId?: string | null;
+  flashedItemId?: string | null;
+  onHoverItem?: (itemId: string | null) => void;
+  onSelectItem?: (itemId: string) => void;
 }
 
 const EMPTY_DEFINITIONS = [
@@ -37,7 +53,26 @@ export function TriagePreview({
   loadingLabel = null,
   isStale = false,
   headingRef,
+  selectedStatuses = [],
+  selectedGroups = [],
+  onToggleStatus,
+  onToggleGroup,
+  onClearFilters,
+  activeItemId = null,
+  flashedItemId = null,
+  onHoverItem,
+  onSelectItem,
 }: TriagePreviewProps) {
+  const cardRefs = useRef<Record<string, HTMLLIElement | null>>({});
+
+  useEffect(() => {
+    if (!flashedItemId) return;
+    const el = cardRefs.current[flashedItemId];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [flashedItemId]);
+
   const counts = result
     ? {
         confirmed: result.items.filter((i) => i.status === "confirmed").length,
@@ -45,6 +80,18 @@ export function TriagePreview({
         missing: result.items.filter((i) => i.status === "missing").length,
       }
     : null;
+
+  const filteredItems = result
+    ? result.items.filter((item) => {
+        const statusOk =
+          selectedStatuses.length === 0 ||
+          selectedStatuses.includes(item.status);
+        const groupOk =
+          selectedGroups.length === 0 ||
+          selectedGroups.includes(CATEGORY_TO_GROUP[item.category]);
+        return statusOk && groupOk;
+      })
+    : [];
 
   return (
     <section
@@ -145,34 +192,100 @@ export function TriagePreview({
             </div>
           )}
 
-          <ul className="flex flex-col gap-3">
-            {result.items.map((item, index) => (
-              <li
-                key={item.id}
-                style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
-                className="triage-card-enter flex flex-col gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-4"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-semibold text-[var(--text)]">
-                    {item.label}
-                  </span>
-                  <StatusBadge status={item.status} />
-                </div>
-                {item.quote ? (
-                  <blockquote className="break-words border-l-2 border-[var(--border)] pl-3 font-mono text-xs leading-relaxed text-[var(--text)]">
-                    &ldquo;{item.quote}&rdquo;
-                  </blockquote>
-                ) : null}
-                {item.reason ? (
-                  <p className="break-words text-sm leading-relaxed text-[var(--muted)]">
-                    {item.status === "missing"
-                      ? `TBC — ${item.reason}`
-                      : item.reason}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          {onToggleStatus && onToggleGroup && onClearFilters && (
+            <FilterBar
+              items={result.items}
+              selectedStatuses={selectedStatuses}
+              selectedGroups={selectedGroups}
+              onToggleStatus={onToggleStatus}
+              onToggleGroup={onToggleGroup}
+              onClear={onClearFilters}
+            />
+          )}
+
+          {filteredItems.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--bg)] px-4 py-8 text-center">
+              <p className="text-sm font-medium text-[var(--text)]">
+                No items match these filters
+              </p>
+              {onClearFilters && (
+                <button
+                  type="button"
+                  onClick={onClearFilters}
+                  className="inline-flex min-h-9 items-center rounded-[8px] px-3 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {filteredItems.map((item, index) => {
+                const isActive = activeItemId === item.id;
+                const isFlashed = flashedItemId === item.id;
+                const hasOffset =
+                  typeof item.quoteStart === "number" &&
+                  typeof item.quoteEnd === "number";
+
+                return (
+                  <li
+                    key={item.id}
+                    ref={(el) => {
+                      cardRefs.current[item.id] = el;
+                    }}
+                    tabIndex={hasOffset ? 0 : undefined}
+                    onMouseEnter={() => {
+                      if (hasOffset) onHoverItem?.(item.id);
+                    }}
+                    onMouseLeave={() => {
+                      if (hasOffset) onHoverItem?.(null);
+                    }}
+                    onClick={() => {
+                      if (hasOffset) onSelectItem?.(item.id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        hasOffset &&
+                        (event.key === "Enter" || event.key === " ")
+                      ) {
+                        event.preventDefault();
+                        onSelectItem?.(item.id);
+                      }
+                    }}
+                    style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
+                    className={`triage-card-enter flex flex-col gap-2 rounded-[12px] border p-4 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                      hasOffset ? "cursor-pointer" : ""
+                    } ${
+                      isFlashed
+                        ? "border-[var(--accent)] bg-[var(--bg)] ring-2 ring-[var(--accent)]"
+                        : isActive
+                          ? "border-[var(--accent)] bg-[var(--surface)]"
+                          : "border-[var(--border)] bg-[var(--surface)]"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-semibold text-[var(--text)]">
+                        {item.label}
+                      </span>
+                      <StatusBadge status={item.status} />
+                    </div>
+                    {item.quote ? (
+                      <blockquote className="break-words border-l-2 border-[var(--border)] pl-3 font-mono text-xs leading-relaxed text-[var(--text)]">
+                        &ldquo;{item.quote}&rdquo;
+                      </blockquote>
+                    ) : null}
+                    {item.reason ? (
+                      <p className="break-words text-sm leading-relaxed text-[var(--muted)]">
+                        {item.status === "missing"
+                          ? `TBC — ${item.reason}`
+                          : item.reason}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       )}
     </section>

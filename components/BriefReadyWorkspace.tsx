@@ -10,8 +10,17 @@ import {
   type Brief,
   type ChecklistEntry,
   type ChecklistOwner,
+  type Group,
+  type Status,
   type TriageResponse,
 } from "@/lib/schema";
+import {
+  AUTOSAVE_DEBOUNCE_MS,
+  clearWorkspaceState,
+  loadWorkspaceState,
+  saveWorkspaceState,
+} from "@/lib/storage";
+import { attachQuoteOffsets } from "@/lib/verify";
 import { ErrorBanner } from "./ErrorBanner";
 import { InputPane } from "./InputPane";
 import { MobileActionBar } from "./MobileActionBar";
@@ -61,17 +70,43 @@ export function BriefReadyWorkspace() {
   const [checklist, setChecklist] = useState<ChecklistEntry[]>([]);
   const [emailDraft, setEmailDraft] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [confirmingNewBrief, setConfirmingNewBrief] = useState(false);
+  const [selectedStatuses, setSelectedStatuses] = useState<Status[]>([]);
+  const [selectedGroups, setSelectedGroups] = useState<Group[]>([]);
+  const [activeItemId, setActiveItemId] = useState<string | null>(null);
+  const [flashedItemId, setFlashedItemId] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triageHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
+  const hasHydratedRef = useRef(false);
 
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      abortControllerRef.current?.abort();
-    };
-  }, []);
+  const triggerFlash = (itemId: string) => {
+    setActiveItemId(itemId);
+    setFlashedItemId(itemId);
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = setTimeout(() => {
+      setFlashedItemId(null);
+    }, 1400);
+  };
+
+  const handleToggleStatus = (status: Status) => {
+    setSelectedStatuses((prev) =>
+      prev.includes(status) ? prev.filter((s) => s !== status) : [...prev, status]
+    );
+  };
+
+  const handleToggleGroup = (group: Group) => {
+    setSelectedGroups((prev) =>
+      prev.includes(group) ? prev.filter((g) => g !== group) : [...prev, group]
+    );
+  };
+
+  const handleClearFilters = () => {
+    setSelectedStatuses([]);
+    setSelectedGroups([]);
+  };
 
   const showToast = (message: string) => {
     setToastMessage(message);
@@ -79,6 +114,91 @@ export function BriefReadyWorkspace() {
     toastTimerRef.current = setTimeout(() => {
       setToastMessage(null);
     }, 2500);
+  };
+
+  useEffect(() => {
+    const restoreTimer = setTimeout(() => {
+      const saved = loadWorkspaceState();
+      if (saved) {
+        const restoredText = saved.inputText;
+        const restoredAnalysed = saved.analysedText;
+        const restoredResult =
+          saved.result && restoredAnalysed !== null
+            ? {
+                ...saved.result,
+                items: attachQuoteOffsets(saved.result.items, restoredAnalysed),
+              }
+            : saved.result;
+
+        setInputText(restoredText);
+        setAnalysedText(restoredAnalysed);
+        setResult(restoredResult);
+        setBrief(saved.brief);
+        setChecklist(saved.checklist);
+        setEmailDraft(saved.emailDraft);
+        setSelectedStatuses(saved.activeFilters?.statuses ?? []);
+        setSelectedGroups(saved.activeFilters?.groups ?? []);
+      }
+      hasHydratedRef.current = true;
+    }, 0);
+
+    return () => {
+      clearTimeout(restoreTimer);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hasHydratedRef.current) return;
+
+    const timer = setTimeout(() => {
+      const saveResult = saveWorkspaceState({
+        inputText,
+        analysedText,
+        result,
+        brief,
+        checklist,
+        emailDraft,
+        activeFilters: {
+          statuses: selectedStatuses,
+          groups: selectedGroups,
+        },
+      });
+      if (!saveResult.ok && saveResult.quotaExceeded) {
+        showToast("Couldn't save locally");
+      }
+    }, AUTOSAVE_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [
+    inputText,
+    analysedText,
+    result,
+    brief,
+    checklist,
+    emailDraft,
+    selectedStatuses,
+    selectedGroups,
+  ]);
+
+  const handleStartNewBrief = () => {
+    abortControllerRef.current?.abort();
+    setInputText("");
+    setAnalysedText(null);
+    setResult(null);
+    setBrief(null);
+    setChecklist([]);
+    setEmailDraft("");
+    setErrorMessage(null);
+    setConfirmingNewBrief(false);
+    setSelectedStatuses([]);
+    setSelectedGroups([]);
+    setActiveItemId(null);
+    setFlashedItemId(null);
+    clearWorkspaceState();
+    showToast("Started a new brief");
   };
 
   const handleUseSample = () => {
@@ -111,6 +231,10 @@ export function BriefReadyWorkspace() {
     setBrief(null);
     setChecklist([]);
     setEmailDraft("");
+    setSelectedStatuses([]);
+    setSelectedGroups([]);
+    setActiveItemId(null);
+    setFlashedItemId(null);
 
     try {
       const response = await fetch("/api/triage", {
@@ -221,11 +345,47 @@ export function BriefReadyWorkspace() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PresetButtons
-        onSelectPreset={handleSelectPreset}
-        isLoading={isLoading}
-        activePresetLabel={loadingPresetLabel}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PresetButtons
+          onSelectPreset={handleSelectPreset}
+          isLoading={isLoading}
+          activePresetLabel={loadingPresetLabel}
+        />
+
+        {(inputText.trim().length > 0 || result !== null) && !isLoading && (
+          <div className="flex items-center gap-2">
+            {confirmingNewBrief ? (
+              <>
+                <span className="text-xs font-medium text-[var(--muted)]">
+                  Clear current brief?
+                </span>
+                <button
+                  type="button"
+                  onClick={handleStartNewBrief}
+                  className="inline-flex min-h-9 items-center rounded-[8px] border border-[var(--missing)] bg-[var(--missing-bg)] px-3 text-xs font-semibold text-[var(--missing)] transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  Confirm clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingNewBrief(false)}
+                  className="inline-flex min-h-9 items-center rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmingNewBrief(true)}
+                className="inline-flex min-h-9 items-center rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] transition-colors hover:bg-[var(--bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+              >
+                Start new brief
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {errorMessage && (
         <ErrorBanner
@@ -243,6 +403,11 @@ export function BriefReadyWorkspace() {
             onAnalyse={handleAnalyse}
             onUseSample={handleUseSample}
             isLoading={isLoading}
+            items={result?.items}
+            isStale={isStale}
+            activeItemId={activeItemId}
+            onHoverItem={setActiveItemId}
+            onSelectHighlight={triggerFlash}
           />
         </div>
 
@@ -253,6 +418,15 @@ export function BriefReadyWorkspace() {
             loadingLabel={loadingPresetLabel}
             isStale={isStale}
             headingRef={triageHeadingRef}
+            selectedStatuses={selectedStatuses}
+            selectedGroups={selectedGroups}
+            onToggleStatus={handleToggleStatus}
+            onToggleGroup={handleToggleGroup}
+            onClearFilters={handleClearFilters}
+            activeItemId={activeItemId}
+            flashedItemId={flashedItemId}
+            onHoverItem={setActiveItemId}
+            onSelectItem={triggerFlash}
           />
 
           {result && brief && (
@@ -270,6 +444,10 @@ export function BriefReadyWorkspace() {
               onUpdateEmail={setEmailDraft}
               onCopied={(label) => showToast(`${label} copied to clipboard`)}
               onCopyFailed={() => showToast("Could not copy to clipboard")}
+              activeItemId={activeItemId}
+              flashedItemId={flashedItemId}
+              onHoverItem={setActiveItemId}
+              onSelectItem={triggerFlash}
             />
           )}
         </div>
