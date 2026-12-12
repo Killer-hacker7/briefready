@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   addBriefToStore,
   clearWorkspaceState,
+  createExternalStorageHandler,
   createInitialBriefStore,
   deleteBriefFromStore,
   deriveBriefTitle,
@@ -12,6 +13,7 @@ import {
   renameBriefInStore,
   saveMultiBriefStore,
   saveWorkspaceState,
+  shouldHandleExternalStorageEvent,
   STORAGE_KEY,
   updateActiveBriefData,
   type StorageLike,
@@ -338,5 +340,25 @@ describe("multi-brief storage (lib/storage.ts)", () => {
     assert.deepEqual(saveMultiBriefStore(store, storage), { ok: true });
     const reloaded = loadMultiBriefStore(storage);
     assert.deepEqual(reloaded, store);
+  });
+
+  it("handles external storage events only for briefready:v1 or full storage clear", () => {
+    assert.equal(shouldHandleExternalStorageEvent({ key: STORAGE_KEY }), true);
+    assert.equal(shouldHandleExternalStorageEvent({ key: null }), true);
+    assert.equal(shouldHandleExternalStorageEvent({ key: "other:key" }), false);
+
+    let calls = 0;
+    const handler = createExternalStorageHandler(() => {
+      calls++;
+    });
+
+    handler({ key: "unrelated" });
+    assert.equal(calls, 0);
+
+    handler({ key: STORAGE_KEY });
+    assert.equal(calls, 1);
+
+    handler({ key: null });
+    assert.equal(calls, 2);
   });
 });

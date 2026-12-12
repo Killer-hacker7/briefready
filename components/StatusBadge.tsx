@@ -16,7 +16,7 @@ const STATUS_CONFIG: Record<
   },
   unclear: {
     label: "Unclear",
-    className: "bg-[var(--unclear-bg)] text-[var(--unclear)]",
+    className: "bg-[var(--unclear-bg)] text-[var(--unclear-text)]",
     Icon: UnclearIcon,
   },
   missing: {

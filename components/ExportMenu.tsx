@@ -103,6 +103,9 @@ export function ExportMenu({
           >
             PDF (.pdf)
           </button>
+          <p className="mt-1 border-t border-[var(--border)] px-3 pt-1.5 pb-1 text-[11px] leading-snug text-[var(--muted)]">
+            PDF supports Latin text and ₹ becomes INR. Use Word (.docx) for other scripts and emoji.
+          </p>
         </div>
       )}
     </div>

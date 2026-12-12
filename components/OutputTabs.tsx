@@ -174,7 +174,7 @@ export function OutputTabs({
         </div>
 
         {onUndo && onRedo && (
-          <div className="flex items-center gap-1 pb-1">
+          <div data-undo-scope="true" className="flex items-center gap-1 pb-1">
             <button
               type="button"
               onClick={onUndo}

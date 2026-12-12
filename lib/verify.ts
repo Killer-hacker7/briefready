@@ -1,5 +1,5 @@
-import { applyPillarBackstop } from "./pillars";
-import type { Brief, Item, ProfileId } from "./schema";
+import { applyPillarBackstopWithMap, remapItemIds } from "./pillars";
+import type { Brief, ChecklistEntry, Item, ProfileId } from "./schema";
 import { applyVagueWordGuard } from "./vague";
 
 const MONTH_OR_DAY_TOKEN_RE =
@@ -145,27 +145,195 @@ export function applyTbcDefaulting(brief: Brief, items: Item[]): Brief {
   };
 }
 
+export type NumberUnit =
+  | "currency"
+  | "percent"
+  | "page"
+  | "duration"
+  | "none";
+
+export interface UnitNumberToken {
+  raw: string;
+  value: number;
+  unit: NumberUnit;
+}
+
+const UNIT_NUMBER_RE =
+  /(?:([$₹€£]|\b(?:usd|inr)\b)\s*)?(\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)([kKmM](?![a-zA-Z]))?(?:(%)|(?:\s*|-)(pages?|days?|weeks?|months?)\b|\s*(usd|inr)\b)?/gi;
+
+function resolveUnit(
+  prefixCurrency?: string,
+  suffixPercent?: string,
+  suffixWord?: string,
+  suffixCurrency?: string
+): NumberUnit {
+  if (prefixCurrency || suffixCurrency) return "currency";
+  if (suffixPercent) return "percent";
+  if (suffixWord) {
+    const word = suffixWord.toLowerCase();
+    if (word.startsWith("page")) return "page";
+    return "duration";
+  }
+  return "none";
+}
+
+function parseUnitToken(
+  raw: string,
+  prefixCurrency?: string,
+  digits?: string,
+  mult?: string,
+  suffixPercent?: string,
+  suffixWord?: string,
+  suffixCurrency?: string
+): UnitNumberToken | null {
+  if (!digits) return null;
+  const base = Number(digits.replace(/,/g, ""));
+  if (!Number.isFinite(base)) return null;
+
+  const multLower = mult?.toLowerCase();
+  const multiplier = multLower === "k" ? 1_000 : multLower === "m" ? 1_000_000 : 1;
+
+  return {
+    raw,
+    value: base * multiplier,
+    unit: resolveUnit(prefixCurrency, suffixPercent, suffixWord, suffixCurrency),
+  };
+}
+
+export function extractUnitNumberTokens(text: string): UnitNumberToken[] {
+  const tokens: UnitNumberToken[] = [];
+  const regex = new RegExp(UNIT_NUMBER_RE.source, "gi");
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    const token = parseUnitToken(
+      match[0],
+      match[1],
+      match[2],
+      match[3],
+      match[4],
+      match[5],
+      match[6]
+    );
+    if (token) {
+      tokens.push(token);
+    }
+  }
+
+  return tokens;
+}
+
+export function isUnitTokenSupported(
+  generated: UnitNumberToken,
+  sourceTokens: readonly UnitNumberToken[]
+): boolean {
+  return sourceTokens.some((src) => {
+    if (Math.abs(generated.value - src.value) > 1e-9) {
+      return false;
+    }
+    if (generated.unit === src.unit) {
+      return true;
+    }
+    // A currency amount in the source (e.g. "$4,500") also validates unit-less equivalents ("4500", "4.5k").
+    if (src.unit === "currency" && generated.unit === "none") {
+      return true;
+    }
+    return false;
+  });
+}
+
 /**
- * Audits every number in each brief field against the numbers in rawText
- * (treating comma-formatted numbers like 4,500 and 4500 as equal).
- * Any field containing a number not present in rawText is set to "TBC".
+ * Replaces unverified unit-aware numbers, prices, page counts, durations, and month/day
+ * tokens not supported by rawText with "TBC".
  */
-export function auditBriefNumbers(brief: Brief, rawText: string): Brief {
-  const rawNumbers = new Set(extractNumericTokens(normalizeText(rawText)));
+export function sanitizeUnverifiedText(
+  text: string,
+  rawText: string,
+  fallback = "Project details TBC"
+): string {
+  const normalizedRaw = normalizeText(rawText);
+  const sourceTokens = extractUnitNumberTokens(rawText);
+  const rawDateWords = new Set(extractDateWordTokens(normalizedRaw));
+
+  let sanitized = text.replace(MONTH_OR_DAY_TOKEN_RE, (match) => {
+    if (!rawDateWords.has(match.toLowerCase())) {
+      return "TBC";
+    }
+    return match;
+  });
+
+  const unitRegex = new RegExp(UNIT_NUMBER_RE.source, "gi");
+  sanitized = sanitized.replace(
+    unitRegex,
+    (
+      fullMatch,
+      prefixCurrency: string | undefined,
+      digits: string | undefined,
+      mult: string | undefined,
+      suffixPercent: string | undefined,
+      suffixWord: string | undefined,
+      suffixCurrency: string | undefined
+    ) => {
+      const token = parseUnitToken(
+        fullMatch,
+        prefixCurrency,
+        digits,
+        mult,
+        suffixPercent,
+        suffixWord,
+        suffixCurrency
+      );
+      if (!token) return fullMatch;
+      return isUnitTokenSupported(token, sourceTokens) ? fullMatch : "TBC";
+    }
+  );
+
+  sanitized = sanitized.replace(/\s+/g, " ").trim();
+  return sanitized || fallback;
+}
+
+/**
+ * Unit-aware audit of numbers in brief fields, brief.projectSummary, and checklist[].text.
+ * Any field with an unsupported number/unit is set to "TBC"; unsupported numbers/dates in
+ * projectSummary and checklist items are replaced with "TBC".
+ */
+export function auditBriefNumbers(
+  brief: Brief,
+  rawText: string,
+  checklist: readonly ChecklistEntry[] = []
+): Brief & { checklist?: ChecklistEntry[] } {
+  const sourceTokens = extractUnitNumberTokens(rawText);
+
+  const auditedFields = brief.fields.map((field) => {
+    const fieldTokens = extractUnitNumberTokens(field.value);
+    const hasInventedNumber = fieldTokens.some(
+      (token) => !isUnitTokenSupported(token, sourceTokens)
+    );
+    if (hasInventedNumber) {
+      return {
+        ...field,
+        value: "TBC",
+      };
+    }
+    return field;
+  });
+
+  const auditedSummary = sanitizeUnverifiedText(
+    brief.projectSummary,
+    rawText,
+    "Project inquiry (details TBC)."
+  );
+
+  const auditedChecklist = checklist.map((entry) => ({
+    ...entry,
+    text: sanitizeUnverifiedText(entry.text, rawText, entry.text),
+  }));
 
   return {
     ...brief,
-    fields: brief.fields.map((field) => {
-      const fieldNumbers = extractNumericTokens(normalizeText(field.value));
-      const hasInventedNumber = fieldNumbers.some((num) => !rawNumbers.has(num));
-      if (hasInventedNumber) {
-        return {
-          ...field,
-          value: "TBC",
-        };
-      }
-      return field;
-    }),
+    projectSummary: auditedSummary,
+    fields: auditedFields,
+    ...(checklist.length > 0 ? { checklist: auditedChecklist } : {}),
   };
 }
 
@@ -414,19 +582,45 @@ export function verifyTriageOutput(
   rawText: string,
   items: Item[],
   brief: Brief,
-  profileId?: ProfileId
-): { items: Item[]; brief: Brief; demoted: number; dropped: number } {
+  profileId?: ProfileId,
+  checklist: ChecklistEntry[] = []
+): {
+  items: Item[];
+  brief: Brief;
+  checklist: ChecklistEntry[];
+  demoted: number;
+  dropped: number;
+} {
   const quoteChecked = verifyQuotes(items, rawText);
   const numberChecked = auditNumbersAndDates(quoteChecked.items, rawText);
   const vagueGuarded = applyVagueWordGuard(numberChecked.items, rawText);
-  const pillarChecked = applyPillarBackstop(vagueGuarded, profileId);
+  const { items: pillarChecked, idMap } = applyPillarBackstopWithMap(
+    vagueGuarded,
+    profileId
+  );
   const itemsWithOffsets = attachQuoteOffsets(pillarChecked, rawText);
-  const tbcBrief = applyTbcDefaulting(brief, itemsWithOffsets);
-  const verifiedBrief = auditBriefNumbers(tbcBrief, rawText);
+  const remappedBrief: Brief = {
+    ...brief,
+    fields: brief.fields.map((field) => ({
+      ...field,
+      itemIds: remapItemIds(field.itemIds, idMap),
+    })),
+  };
+  const remappedChecklist = checklist.map((entry) => ({
+    ...entry,
+    itemIds: remapItemIds(entry.itemIds, idMap),
+  }));
+  const tbcBrief = applyTbcDefaulting(remappedBrief, itemsWithOffsets);
+  const audited = auditBriefNumbers(tbcBrief, rawText, remappedChecklist);
+  const verifiedBrief: Brief = {
+    projectSummary: audited.projectSummary,
+    fields: audited.fields,
+  };
 
   return {
     items: itemsWithOffsets,
     brief: verifiedBrief,
+    checklist: audited.checklist ?? checklist,
     demoted: quoteChecked.demoted + numberChecked.demoted,
     dropped: quoteChecked.dropped,
   };

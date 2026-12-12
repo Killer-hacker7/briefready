@@ -81,12 +81,10 @@ function nextPillarId(existingIds: Set<string>): string {
   return id;
 }
 
-/**
- * Step 6: Deterministic pillar backstop.
- * Adds a Missing item (source "pillar") for each required decision (plus profile-specific pillars)
- * not covered by a verified item.
- */
-export function applyPillarBackstop(items: Item[], profileId?: ProfileId): Item[] {
+export function applyPillarBackstopWithMap(
+  items: Item[],
+  profileId?: ProfileId
+): { items: Item[]; idMap: Map<string, string> } {
   const result = [...items];
   const existingIds = new Set(result.map((item) => item.id));
   const profile = getProjectProfile(profileId);
@@ -112,7 +110,16 @@ export function applyPillarBackstop(items: Item[], profileId?: ProfileId): Item[
     });
   }
 
-  return dedupeItemsByCategory(result);
+  return dedupeItemsByCategoryWithMap(result);
+}
+
+/**
+ * Step 6: Deterministic pillar backstop.
+ * Adds a Missing item (source "pillar") for each required decision (plus profile-specific pillars)
+ * not covered by a verified item.
+ */
+export function applyPillarBackstop(items: Item[], profileId?: ProfileId): Item[] {
+  return applyPillarBackstopWithMap(items, profileId).items;
 }
 
 function hasSourceQuote(item: Item): boolean {
@@ -139,7 +146,10 @@ function combineReasonText(primary: Item, secondary: Item): string | null {
   return `${primaryText} ${secondaryText}`;
 }
 
-function mergeDuplicateItems(existing: Item, incoming: Item): Item {
+function mergeDuplicateItems(
+  existing: Item,
+  incoming: Item
+): { merged: Item; droppedId: string; keptId: string } {
   const existingHasQuote = hasSourceQuote(existing);
   const incomingHasQuote = hasSourceQuote(incoming);
 
@@ -166,19 +176,43 @@ function mergeDuplicateItems(existing: Item, incoming: Item): Item {
   }
 
   return {
-    ...winner,
-    reason: combineReasonText(winner, loser),
+    merged: {
+      ...winner,
+      reason: combineReasonText(winner, loser),
+    },
+    droppedId: loser.id,
+    keptId: winner.id,
   };
 }
 
-/**
- * Deduplicates triage items by category so at most one card appears per category.
- * Prefers cards with a source quote; if both have quotes and conflict on status,
- * prefers Missing/Unclear over Confirmed; combines differing question/reason text.
- */
-export function dedupeItemsByCategory(items: readonly Item[]): Item[] {
+export function remapItemIds(
+  itemIds: readonly string[],
+  idMap: ReadonlyMap<string, string>
+): string[] {
+  const seen = new Set<string>();
+  const remapped: string[] = [];
+  for (const rawId of itemIds) {
+    let resolved = rawId;
+    const visited = new Set<string>();
+    while (idMap.has(resolved) && !visited.has(resolved)) {
+      visited.add(resolved);
+      resolved = idMap.get(resolved) as string;
+    }
+    if (!seen.has(resolved)) {
+      seen.add(resolved);
+      remapped.push(resolved);
+    }
+  }
+  return remapped;
+}
+
+export function dedupeItemsByCategoryWithMap(items: readonly Item[]): {
+  items: Item[];
+  idMap: Map<string, string>;
+} {
   const byCategory = new Map<Category, number>();
   const result: Item[] = [];
+  const idMap = new Map<string, string>();
 
   for (const item of items) {
     const existingIndex = byCategory.get(item.category);
@@ -188,8 +222,24 @@ export function dedupeItemsByCategory(items: readonly Item[]): Item[] {
       continue;
     }
 
-    result[existingIndex] = mergeDuplicateItems(result[existingIndex], item);
+    const { merged, droppedId, keptId } = mergeDuplicateItems(
+      result[existingIndex],
+      item
+    );
+    result[existingIndex] = merged;
+    if (droppedId !== keptId) {
+      idMap.set(droppedId, keptId);
+    }
   }
 
-  return result;
+  return { items: result, idMap };
+}
+
+/**
+ * Deduplicates triage items by category so at most one card appears per category.
+ * Prefers cards with a source quote; if both have quotes and conflict on status,
+ * prefers Missing/Unclear over Confirmed; combines differing question/reason text.
+ */
+export function dedupeItemsByCategory(items: readonly Item[]): Item[] {
+  return dedupeItemsByCategoryWithMap(items).items;
 }

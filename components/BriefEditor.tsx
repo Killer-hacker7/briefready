@@ -19,17 +19,21 @@ export function BriefEditor({
   onUpdateField,
 }: BriefEditorProps) {
   const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [tbcDraft, setTbcDraft] = useState("");
 
   const startEditingTbc = (key: string) => {
     setEditingKey(key);
-    onUpdateField(key, "");
+    setTbcDraft("");
   };
 
-  const handleFieldBlur = (key: string, currentValue: string) => {
+  const handleFieldBlur = (key: string, currentValue: string, wasTbc: boolean) => {
     if (!currentValue.trim()) {
-      onUpdateField(key, "TBC");
+      if (!wasTbc) {
+        onUpdateField(key, "TBC");
+      }
     }
     setEditingKey(null);
+    setTbcDraft("");
   };
 
   return (
@@ -87,9 +91,21 @@ export function BriefEditor({
                     aria-label={field.label}
                     rows={2}
                     autoFocus={isEditing}
-                    value={field.value}
-                    onChange={(e) => onUpdateField(field.key, e.target.value)}
-                    onBlur={(e) => handleFieldBlur(field.key, e.target.value)}
+                    value={isTbc && isEditing ? tbcDraft : field.value}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      if (isTbc && isEditing) {
+                        setTbcDraft(nextVal);
+                        if (nextVal.trim().length > 0) {
+                          onUpdateField(field.key, nextVal);
+                        }
+                      } else {
+                        onUpdateField(field.key, nextVal);
+                      }
+                    }}
+                    onBlur={(e) =>
+                      handleFieldBlur(field.key, e.target.value, isTbc)
+                    }
                     placeholder="Enter confirmed detail or leave blank for TBC"
                     className="min-h-12 w-full resize-y rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-base leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--accent)] md:text-sm"
                   />

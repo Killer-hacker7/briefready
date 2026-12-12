@@ -120,10 +120,19 @@ function nextLexiconId(existingIds: Set<string>): string {
   return id;
 }
 
+const CONCRETE_FACT_RE =
+  /\d|\b(?:shopify|wordpress|next\.?js|react|webflow|stripe|hubspot|mailchimp|calendly|vercel|cloudflare|namecheap|godaddy|figma|cms|crm|seo|api|oauth|booking|checkout|contact form|login|portal|blog|gallery|storefront|ecommerce|e-commerce)\b/i;
+
+function hasConcreteFact(text: string): boolean {
+  return CONCRETE_FACT_RE.test(text);
+}
+
 /**
  * Step 5: Deterministic vague-word guard.
- * - Any confirmed item whose quote or value contains a listed vague word is switched to unclear.
- * - Any listed vague word present in rawText that is not covered by an existing item is added
+ * - Any confirmed item whose quote or value contains a listed vague word is switched to unclear,
+ *   UNLESS it also carries a concrete fact (numbers, dates, or specific platforms/features),
+ *   in which case the confirmed item & value are preserved and a separate unclear item is added.
+ * - Any listed vague word present in rawText that is not covered by an unclear item is added
  *   as an unclear item with source "lexicon".
  */
 export function applyVagueWordGuard(items: Item[], rawText: string): Item[] {
@@ -135,6 +144,10 @@ export function applyVagueWordGuard(items: Item[], rawText: string): Item[] {
     const haystack = [item.quote ?? "", item.value ?? ""].join(" ");
     const matched = VAGUE_TERMS.find((entry) => findTermMatch(haystack, entry.term) !== null);
     if (!matched) {
+      return item;
+    }
+
+    if (hasConcreteFact(haystack)) {
       return item;
     }
 
@@ -155,6 +168,7 @@ export function applyVagueWordGuard(items: Item[], rawText: string): Item[] {
     }
 
     const alreadyCovered = updated.some((item) => {
+      if (item.status !== "unclear") return false;
       const itemText = [item.quote ?? "", item.value ?? "", item.label].join(" ");
       return findTermMatch(itemText, entry.term) !== null;
     });

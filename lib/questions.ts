@@ -1,5 +1,6 @@
 import { MAX_CLIENT_QUESTIONS, MIN_CLIENT_QUESTIONS } from "./constants";
 import type { Brief, Category, ClientQuestion, Item } from "./schema";
+import { sanitizeUnverifiedText } from "./verify";
 
 const CATEGORY_IMPACT_RANK: Record<Category, number> = {
   timeline: 1,
@@ -159,10 +160,21 @@ function formatProjectTopic(projectSummary: string): string {
  */
 export function buildEmailDraft(
   brief: Pick<Brief, "projectSummary">,
-  questions: readonly ClientQuestion[]
+  questions: readonly ClientQuestion[],
+  rawText?: string
 ): string {
-  const topic = formatProjectTopic(brief.projectSummary);
-  const numbered = questions.map((q, idx) => `${idx + 1}. ${q.question}`).join("\n");
+  const safeSummary = rawText
+    ? sanitizeUnverifiedText(brief.projectSummary, rawText, "your project")
+    : brief.projectSummary;
+  const topic = formatProjectTopic(safeSummary);
+  const numbered = questions
+    .map((q, idx) => {
+      const qText = rawText
+        ? sanitizeUnverifiedText(q.question, rawText, q.question)
+        : q.question;
+      return `${idx + 1}. ${qText}`;
+    })
+    .join("\n");
 
   return [
     `Hi [Name], thanks for reaching out about ${topic}. To give you an accurate quote, could you help me with a few quick details?`,
@@ -176,9 +188,10 @@ export function buildEmailDraft(
  */
 export function buildQuestionsAndEmail(
   items: readonly Item[],
-  brief: Pick<Brief, "projectSummary">
+  brief: Pick<Brief, "projectSummary">,
+  rawText?: string
 ): { clientQuestions: ClientQuestion[]; emailDraft: string } {
   const clientQuestions = selectClientQuestions(items);
-  const emailDraft = buildEmailDraft(brief, clientQuestions);
+  const emailDraft = buildEmailDraft(brief, clientQuestions, rawText);
   return { clientQuestions, emailDraft };
 }
