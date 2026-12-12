@@ -525,3 +525,45 @@ describe("attachQuoteOffsets", () => {
     assert.equal(raw.slice(second.quoteStart, second.quoteEnd), "₹45,000");
   });
 });
+
+describe("auditBriefNumbers on projectSummary and checklist", () => {
+  it("replaces invented numbers, prices, dates, and page counts in projectSummary and checklist while keeping verified ones", () => {
+    const raw = "We need a website for our bakery with a $4,500 budget.";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "budget",
+        status: "confirmed",
+        label: "Budget",
+        quote: "$4,500 budget",
+        value: "$4,500",
+        reason: null,
+        source: "llm",
+      },
+    ];
+    const brief: Brief = {
+      projectSummary: "10-page bakery website for $4,500 launching May 15.",
+      fields: [{ key: "budget", label: "Budget", value: "$4,500", itemIds: ["i1"] }],
+    };
+    const checklist = [
+      {
+        id: "c1",
+        text: "Build 10-page site by May 15 within $4,500 (not 500)",
+        owner: "builder" as const,
+        done: false,
+        itemIds: ["i1"],
+      },
+    ];
+
+    const res = verifyTriageOutput(raw, items, brief, "general", checklist);
+    assert.equal(res.brief.projectSummary.includes("10-page"), false);
+    assert.equal(res.brief.projectSummary.includes("May"), false);
+    assert.equal(res.brief.projectSummary.includes("15"), false);
+    assert.equal(res.brief.projectSummary.includes("$4,500"), true);
+
+    assert.equal(res.checklist[0].text.includes("10-page"), false);
+    assert.equal(res.checklist[0].text.includes("May"), false);
+    assert.equal(res.checklist[0].text.includes("500)"), false);
+    assert.equal(res.checklist[0].text.includes("$4,500"), true);
+  });
+});

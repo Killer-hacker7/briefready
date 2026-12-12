@@ -1,5 +1,5 @@
 import { applyPillarBackstop } from "./pillars";
-import type { Brief, Item, ProfileId } from "./schema";
+import type { Brief, ChecklistEntry, Item, ProfileId } from "./schema";
 import { applyVagueWordGuard } from "./vague";
 
 const MONTH_OR_DAY_TOKEN_RE =
@@ -145,27 +145,82 @@ export function applyTbcDefaulting(brief: Brief, items: Item[]): Brief {
   };
 }
 
+const INVENTED_PRICE_OR_NUM_RE =
+  /(?:[$₹€£]\s*)?\d+(?:[.,]\d+)*(?:[kKmM]|%)?(?:-page)?/g;
+
 /**
- * Audits every number in each brief field against the numbers in rawText
- * (treating comma-formatted numbers like 4,500 and 4500 as equal).
- * Any field containing a number not present in rawText is set to "TBC".
+ * Strips or replaces unverified numbers, prices, page counts, and month/day tokens
+ * not found as whole tokens in rawText.
  */
-export function auditBriefNumbers(brief: Brief, rawText: string): Brief {
+export function sanitizeUnverifiedText(
+  text: string,
+  rawText: string,
+  fallback = "Project details TBC"
+): string {
+  const normalizedRaw = normalizeText(rawText);
+  const rawNumbers = new Set(extractNumericTokens(normalizedRaw));
+  const rawDateWords = new Set(extractDateWordTokens(normalizedRaw));
+
+  let sanitized = text.replace(MONTH_OR_DAY_TOKEN_RE, (match) => {
+    if (!rawDateWords.has(match.toLowerCase())) {
+      return "TBC";
+    }
+    return match;
+  });
+
+  sanitized = sanitized.replace(INVENTED_PRICE_OR_NUM_RE, (match) => {
+    const tokens = extractNumericTokens(normalizeText(match));
+    if (tokens.some((t) => !rawNumbers.has(t))) {
+      return "TBC";
+    }
+    return match;
+  });
+
+  sanitized = sanitized.replace(/\s+/g, " ").trim();
+  return sanitized || fallback;
+}
+
+/**
+ * Audits every number in each brief field, brief.projectSummary, and checklist[].text
+ * against the whole tokens in rawText.
+ * Any field containing an invented number is set to "TBC"; invented numbers/dates in
+ * projectSummary and checklist items are replaced with "TBC".
+ */
+export function auditBriefNumbers(
+  brief: Brief,
+  rawText: string,
+  checklist: readonly ChecklistEntry[] = []
+): Brief & { checklist?: ChecklistEntry[] } {
   const rawNumbers = new Set(extractNumericTokens(normalizeText(rawText)));
+
+  const auditedFields = brief.fields.map((field) => {
+    const fieldNumbers = extractNumericTokens(normalizeText(field.value));
+    const hasInventedNumber = fieldNumbers.some((num) => !rawNumbers.has(num));
+    if (hasInventedNumber) {
+      return {
+        ...field,
+        value: "TBC",
+      };
+    }
+    return field;
+  });
+
+  const auditedSummary = sanitizeUnverifiedText(
+    brief.projectSummary,
+    rawText,
+    "Project inquiry (details TBC)."
+  );
+
+  const auditedChecklist = checklist.map((entry) => ({
+    ...entry,
+    text: sanitizeUnverifiedText(entry.text, rawText, entry.text),
+  }));
 
   return {
     ...brief,
-    fields: brief.fields.map((field) => {
-      const fieldNumbers = extractNumericTokens(normalizeText(field.value));
-      const hasInventedNumber = fieldNumbers.some((num) => !rawNumbers.has(num));
-      if (hasInventedNumber) {
-        return {
-          ...field,
-          value: "TBC",
-        };
-      }
-      return field;
-    }),
+    projectSummary: auditedSummary,
+    fields: auditedFields,
+    ...(checklist.length > 0 ? { checklist: auditedChecklist } : {}),
   };
 }
 
@@ -414,19 +469,31 @@ export function verifyTriageOutput(
   rawText: string,
   items: Item[],
   brief: Brief,
-  profileId?: ProfileId
-): { items: Item[]; brief: Brief; demoted: number; dropped: number } {
+  profileId?: ProfileId,
+  checklist: ChecklistEntry[] = []
+): {
+  items: Item[];
+  brief: Brief;
+  checklist: ChecklistEntry[];
+  demoted: number;
+  dropped: number;
+} {
   const quoteChecked = verifyQuotes(items, rawText);
   const numberChecked = auditNumbersAndDates(quoteChecked.items, rawText);
   const vagueGuarded = applyVagueWordGuard(numberChecked.items, rawText);
   const pillarChecked = applyPillarBackstop(vagueGuarded, profileId);
   const itemsWithOffsets = attachQuoteOffsets(pillarChecked, rawText);
   const tbcBrief = applyTbcDefaulting(brief, itemsWithOffsets);
-  const verifiedBrief = auditBriefNumbers(tbcBrief, rawText);
+  const audited = auditBriefNumbers(tbcBrief, rawText, checklist);
+  const verifiedBrief: Brief = {
+    projectSummary: audited.projectSummary,
+    fields: audited.fields,
+  };
 
   return {
     items: itemsWithOffsets,
     brief: verifiedBrief,
+    checklist: audited.checklist ?? checklist,
     demoted: quoteChecked.demoted + numberChecked.demoted,
     dropped: quoteChecked.dropped,
   };
