@@ -13,8 +13,12 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
 });
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://briefready.vercel.app";
+
 export const metadata: Metadata = {
-  title: "BriefReady",
+  metadataBase: new URL(SITE_URL),
+  title: "BriefReady — Turn Client Inquiries Into Clear Project Briefs",
   description:
     "Turns vague client inquiries into an auditable project brief, deliverables checklist, and prioritised clarification questions.",
 };

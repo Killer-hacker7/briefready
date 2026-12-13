@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
 import { BriefReadyWorkspace } from "@/components/BriefReadyWorkspace";
 import { BriefReadyLogo } from "@/components/Icons";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 export default function Home() {
   return (
@@ -56,14 +63,59 @@ export default function Home() {
             Turn a vague client message into a clear brief
           </h1>
           <p className="max-w-2xl text-base leading-relaxed text-[var(--muted)]">
-            Turn a vague client message into a clear brief in seconds —
-            confirmed facts carry exact quotes, unstated details stay TBC.
+            Paste a messy email, Slack thread, or DM to get an auditable brief,
+            deliverables checklist, and prioritised client questions — confirmed
+            facts carry exact quotes, unstated details stay TBC.
           </p>
         </section>
 
         <div>
           <BriefReadyWorkspace />
         </div>
+
+        <section
+          aria-labelledby="how-it-works-heading"
+          className="glass-surface mt-4 rounded-[16px] p-6"
+        >
+          <h2
+            id="how-it-works-heading"
+            className="text-base font-semibold text-[var(--ink)]"
+          >
+            How BriefReady verifies every detail
+          </h2>
+          <div className="mt-3 grid gap-4 text-sm text-[var(--muted)] md:grid-cols-3">
+            <div>
+              <h3 className="font-semibold text-[var(--ink)]">
+                Exact-quote grounding
+              </h3>
+              <p className="mt-1">
+                Every confirmed requirement is checked against the original
+                client message. Quotes that cannot be verified are automatically
+                demoted instead of guessed.
+              </p>
+            </div>
+            <div>
+              <h3 className="font-semibold text-[var(--ink)]">
+                Unit-aware number &amp; date audit
+              </h3>
+              <p className="mt-1">
+                Budgets, currencies, percentages, page counts, durations, and
+                deadlines are audited across the brief, summary, checklist, and
+                reply email so unstated details stay TBC.
+              </p>
+            </div>
+            <div>
+              <h3 className="font-semibold text-[var(--ink)]">
+                Tailored project modes &amp; export
+              </h3>
+              <p className="mt-1">
+                Switch between Web Dev, UI/UX, Copywriting, and Branding
+                profiles, save up to five briefs in your browser, and export
+                ready-to-send Word (.docx) or PDF documents.
+              </p>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   );

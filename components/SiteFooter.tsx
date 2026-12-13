@@ -8,7 +8,7 @@ export function SiteFooter() {
     <footer className="border-t border-[var(--border)] bg-[var(--surface)] py-5 pb-24 md:pb-5">
       <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-3 px-4 text-center sm:flex-row sm:text-left md:px-8">
         <p className="text-sm text-[var(--muted)]">
-          Nothing is stored or sent. You stay in control of every message.
+          Saved locally in your browser. Inquiries are only sent to AI when you click Analyse.
         </p>
         <nav
           aria-label="Legal and privacy links"

@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   title: "Terms & Conditions — BriefReady",
   description:
     "Terms & Conditions for using BriefReady, including AI output disclaimers, acceptable use, intellectual property, and governing law.",
+  alternates: {
+    canonical: "/terms",
+  },
 };
 
 export default function TermsPage() {

@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   title: "Cookie & Local Storage Notice — BriefReady",
   description:
     "BriefReady uses no tracking or advertising cookies and stores up to 5 briefs locally in your browser's localStorage under briefready:v1.",
+  alternates: {
+    canonical: "/cookies",
+  },
 };
 
 export default function CookiesPage() {

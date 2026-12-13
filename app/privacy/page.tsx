@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   title: "Privacy Policy — BriefReady",
   description:
     "How BriefReady handles the client inquiries you paste, what third parties process your text, and your rights under India's DPDP Act 2023.",
+  alternates: {
+    canonical: "/privacy",
+  },
 };
 
 export default function PrivacyPage() {
