@@ -40,6 +40,7 @@ export function MobileActionBar({
 }: MobileActionBarProps) {
   return (
     <div
+      data-mobile-action-bar
       className="glass-surface fixed inset-x-0 z-40 border-x-0 border-b-0 px-4 pt-3 md:hidden"
       style={{
         bottom: "env(keyboard-inset-height, 0px)",
