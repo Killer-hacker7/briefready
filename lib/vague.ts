@@ -123,8 +123,12 @@ function nextLexiconId(existingIds: Set<string>): string {
 const CONCRETE_FACT_RE =
   /\d|\b(?:shopify|wordpress|next\.?js|react|webflow|stripe|hubspot|mailchimp|calendly|vercel|cloudflare|namecheap|godaddy|figma|cms|crm|seo|api|oauth|booking|checkout|contact form|login|portal|blog|gallery|storefront|ecommerce|e-commerce)\b/i;
 
-function hasConcreteFact(text: string): boolean {
-  return CONCRETE_FACT_RE.test(text);
+const CONCRETE_DELIVERABLE_RE =
+  /\b(?:website|web\s*app|webapp|mobile\s+app|landing\s+page|homepage|storefront|e-?commerce|portfolio|dashboard|redesign|logo|brand\s+identity|newsletter|bakery|clinic|restaurant|salon)\b/i;
+
+function hasConcreteFact(item: Item, text: string): boolean {
+  if (CONCRETE_FACT_RE.test(text)) return true;
+  return item.category === "deliverables" && CONCRETE_DELIVERABLE_RE.test(text);
 }
 
 /**
@@ -147,7 +151,7 @@ export function applyVagueWordGuard(items: Item[], rawText: string): Item[] {
       return item;
     }
 
-    if (hasConcreteFact(haystack)) {
+    if (hasConcreteFact(item, haystack)) {
       return item;
     }
 

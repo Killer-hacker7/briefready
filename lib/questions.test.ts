@@ -221,7 +221,7 @@ describe("step 8: question ranking, selection, and email draft", () => {
     );
     assert.ok(
       emailDraft.startsWith(
-        "Hi [Name], thanks for reaching out about a landing page for their bakery."
+        "Hi [Name], thanks for reaching out about a landing page for your bakery."
       )
     );
   });

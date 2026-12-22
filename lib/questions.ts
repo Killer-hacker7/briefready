@@ -149,6 +149,13 @@ function formatProjectTopic(projectSummary: string): string {
       /^(?:the\s+)?client\s+(?:is\s+requesting|requests|wants|needs|requires|is\s+looking\s+for)\s+/i,
       ""
     )
+    .replace(/\bthe\s+client['’]s\b/gi, "your")
+    .replace(/\bthe\s+client\b/gi, "you")
+    .replace(/\btheir\b/gi, "your")
+    .replace(/\btheirs\b/gi, "yours")
+    .replace(/\bthemselves\b/gi, "yourself")
+    .replace(/\bthey\b/gi, "you")
+    .replace(/\bthem\b/gi, "you")
     .trim();
   if (!cleaned) return "your project";
   return cleaned.charAt(0).toLowerCase() + cleaned.slice(1);

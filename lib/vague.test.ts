@@ -106,4 +106,30 @@ describe("applyVagueWordGuard (step 5)", () => {
     assert.ok(vagueDesign);
     assert.equal(vagueDesign.source, "lexicon");
   });
+
+  it("preserves concrete deliverable nouns in 'modern website for my bakery' while flagging 'modern'", () => {
+    const rawText = "Need a modern website for my bakery ASAP";
+    const items: Item[] = [
+      {
+        id: "i1",
+        category: "deliverables",
+        status: "confirmed",
+        label: "Website for bakery",
+        quote: "modern website for my bakery",
+        value: "Website for bakery",
+        reason: null,
+        source: "llm",
+      },
+    ];
+
+    const result = applyVagueWordGuard(items, rawText);
+    assert.equal(result[0].status, "confirmed");
+    assert.equal(result[0].value, "Website for bakery");
+
+    const unclearQuotes = result
+      .filter((i) => i.status === "unclear")
+      .map((i) => i.quote?.toLowerCase());
+    assert.ok(unclearQuotes.includes("modern"));
+    assert.ok(unclearQuotes.includes("asap"));
+  });
 });

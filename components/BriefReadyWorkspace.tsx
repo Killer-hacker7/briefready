@@ -9,12 +9,14 @@ import type { SamplePreset } from "@/lib/presets";
 import { SAMPLE_CLIENT_REQUEST } from "@/lib/sample-response";
 import { DEFAULT_PROFILE_ID } from "@/lib/profiles";
 import { exportDocx, exportPdf } from "@/lib/export";
+import { findMatchingBriefField } from "@/lib/readiness";
 import {
   ProfileIdSchema,
   TriageResponseSchema,
   type Brief,
   type ChecklistEntry,
   type ChecklistOwner,
+  type ClientQuestion,
   type Group,
   type ProfileId,
   type Status,
@@ -565,6 +567,38 @@ export function BriefReadyWorkspace() {
     );
   };
 
+  const handleResolveQuestion = (question: ClientQuestion, answer: string) => {
+    if (!brief) return;
+    const matched = findMatchingBriefField(brief, question, result?.items);
+    if (matched) {
+      handleUpdateField(matched.key, answer);
+      showToast(`Updated ${matched.label}`);
+      return;
+    }
+
+    const sourceItem = result?.items.find((i) => i.id === question.itemId);
+    const newKey = `q-${question.itemId}`;
+    const newLabel = sourceItem?.label ?? `Clarification ${question.priority}`;
+    recordHistory(`field:${newKey}`, "TBC", answer);
+    setBrief((prev) =>
+      prev
+        ? {
+            ...prev,
+            fields: [
+              ...prev.fields,
+              {
+                key: newKey,
+                label: newLabel,
+                value: answer,
+                itemIds: [question.itemId],
+              },
+            ],
+          }
+        : prev
+    );
+    showToast(`Updated ${newLabel}`);
+  };
+
   const handleToggleChecklist = (id: string) => {
     const next = checklist.map((item) =>
       item.id === id ? { ...item, done: !item.done } : item
@@ -766,12 +800,14 @@ export function BriefReadyWorkspace() {
           {result && brief && (
             <OutputTabs
               brief={brief}
+              items={result.items}
               checklist={checklist}
               questions={result.clientQuestions}
               emailDraft={emailDraft}
               isStale={isStale}
               onUpdateSummary={handleUpdateSummary}
               onUpdateField={handleUpdateField}
+              onResolveQuestion={handleResolveQuestion}
               onToggleChecklist={handleToggleChecklist}
               onAddChecklist={handleAddChecklist}
               onRemoveChecklist={handleRemoveChecklist}

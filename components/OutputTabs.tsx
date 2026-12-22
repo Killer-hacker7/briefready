@@ -6,28 +6,34 @@ import {
   formatChecklistMarkdown,
   formatQuestionsMarkdown,
 } from "@/lib/format";
+import { computeReadiness } from "@/lib/readiness";
 import type {
   Brief,
   ChecklistEntry,
   ChecklistOwner,
   ClientQuestion,
+  Item,
 } from "@/lib/schema";
 import { BriefEditor } from "./BriefEditor";
 import { Checklist } from "./Checklist";
 import { CopyButton } from "./CopyButton";
 import { ExportMenu } from "./ExportMenu";
+import { CheckIcon } from "./Icons";
 import { QuestionsEmail } from "./QuestionsEmail";
 
 type OutputTab = "brief" | "checklist" | "questions";
+type BriefViewMode = "internal" | "client";
 
 interface OutputTabsProps {
   brief: Brief;
+  items?: readonly Item[];
   checklist: ChecklistEntry[];
   questions: ClientQuestion[];
   emailDraft: string;
   isStale: boolean;
   onUpdateSummary: (summary: string) => void;
   onUpdateField: (key: string, value: string) => void;
+  onResolveQuestion?: (question: ClientQuestion, answer: string) => void;
   onToggleChecklist: (id: string) => void;
   onAddChecklist: (owner: ChecklistOwner, text: string) => void;
   onRemoveChecklist: (id: string) => void;
@@ -53,12 +59,14 @@ interface OutputTabsProps {
  */
 export function OutputTabs({
   brief,
+  items,
   checklist,
   questions,
   emailDraft,
   isStale,
   onUpdateSummary,
   onUpdateField,
+  onResolveQuestion,
   onToggleChecklist,
   onAddChecklist,
   onRemoveChecklist,
@@ -78,7 +86,9 @@ export function OutputTabs({
   exportDisabled = false,
 }: OutputTabsProps) {
   const [activeTab, setActiveTab] = useState<OutputTab>("brief");
+  const [briefView, setBriefView] = useState<BriefViewMode>("internal");
   const [indicator, setIndicator] = useState({ left: 0, width: 0 });
+  const readiness = computeReadiness(brief);
   const tabRefs = useRef<Record<OutputTab, HTMLButtonElement | null>>({
     brief: null,
     checklist: null,
@@ -199,17 +209,144 @@ export function OutputTabs({
         )}
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5">
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Readiness
+          </span>
+          <span
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold ${
+              readiness.tier === "ready"
+                ? "bg-[var(--confirmed-bg)] text-[var(--confirmed)]"
+                : readiness.tier === "needs-clarification"
+                  ? "bg-[var(--unclear-bg)] text-[var(--unclear-text)]"
+                  : "bg-[var(--missing-bg)] text-[var(--missing)]"
+            }`}
+          >
+            {readiness.score}% · {readiness.label}
+          </span>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs text-[var(--muted)]">
+            {readiness.resolvedCount}/{readiness.totalCount} fields confirmed
+          </span>
+          <div
+            aria-hidden="true"
+            className="h-1.5 w-20 overflow-hidden rounded-full bg-[var(--border)]"
+          >
+            <div
+              className={`h-full rounded-full transition-[width] duration-300 ${
+                readiness.tier === "ready"
+                  ? "bg-[var(--confirmed)]"
+                  : readiness.tier === "needs-clarification"
+                    ? "bg-[var(--unclear)]"
+                    : "bg-[var(--missing)]"
+              }`}
+              style={{ width: `${readiness.score}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
       <div
         role="tabpanel"
         id={`tabpanel-${activeTab}`}
         aria-labelledby={`tab-${activeTab}`}
       >
         {activeTab === "brief" ? (
-          <BriefEditor
-            brief={brief}
-            onUpdateSummary={onUpdateSummary}
-            onUpdateField={onUpdateField}
-          />
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-[var(--muted)]">
+                {briefView === "internal"
+                  ? "Internal edit mode — click TBC chips to fill gaps"
+                  : "Client-ready preview — clean summary without internal editor controls"}
+              </span>
+              <div
+                role="group"
+                aria-label="Brief view mode"
+                className="inline-flex rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={briefView === "internal"}
+                  onClick={() => setBriefView("internal")}
+                  className={`min-h-8 rounded-[6px] px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                    briefView === "internal"
+                      ? "bg-[var(--surface)] font-semibold text-[var(--text)] shadow-xs"
+                      : "text-[var(--muted)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  Internal Edit
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={briefView === "client"}
+                  onClick={() => setBriefView("client")}
+                  className={`min-h-8 rounded-[6px] px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                    briefView === "client"
+                      ? "bg-[var(--surface)] font-semibold text-[var(--text)] shadow-xs"
+                      : "text-[var(--muted)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  Client View
+                </button>
+              </div>
+            </div>
+
+            {briefView === "internal" ? (
+              <BriefEditor
+                brief={brief}
+                onUpdateSummary={onUpdateSummary}
+                onUpdateField={onUpdateField}
+              />
+            ) : (
+              <div className="flex flex-col gap-4 rounded-[10px] border border-[var(--border)] bg-[var(--bg)] p-4">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    Project Overview
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[var(--text)]">
+                    {brief.projectSummary}
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    Agreed Scope &amp; Details
+                  </h3>
+                  <dl className="grid gap-2">
+                    {brief.fields.map((field) => {
+                      const isPending =
+                        !field.value.trim() ||
+                        field.value.trim().toUpperCase() === "TBC";
+                      return (
+                        <div
+                          key={field.key}
+                          className="flex flex-wrap items-baseline justify-between gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
+                        >
+                          <dt className="text-xs font-semibold text-[var(--muted)]">
+                            {field.label}
+                          </dt>
+                          <dd className="text-sm text-[var(--text)]">
+                            {isPending ? (
+                              <span className="text-xs italic text-[var(--muted)]">
+                                Pending confirmation
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 font-medium">
+                                <CheckIcon className="h-3.5 w-3.5 shrink-0 text-[var(--confirmed)]" />
+                                <span>{field.value}</span>
+                              </span>
+                            )}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                </div>
+              </div>
+            )}
+          </div>
         ) : activeTab === "checklist" ? (
           <div data-undo-scope="true">
             <Checklist
@@ -228,6 +365,9 @@ export function OutputTabs({
             questions={questions}
             emailDraft={emailDraft}
             onUpdateEmail={onUpdateEmail}
+            items={items}
+            brief={brief}
+            onResolveQuestion={onResolveQuestion}
           />
         )}
       </div>
